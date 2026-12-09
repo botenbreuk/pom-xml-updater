@@ -6,21 +6,22 @@ Pure stdlib (unittest); run from the repo root with:
     python -m unittest tests.test_build_tool
     python -m unittest discover -s tests -t .
 """
+
 from __future__ import annotations
 
 import os
 import tempfile
 import unittest
-
 from core.build_tool import (
     DEFAULT_TOOL,
+    BuildTool,
     Detection,
     DetectionSource,
-    BuildTool,
     detect,
     find_wrapper_dir,
     wrapper_script_path,
 )
+from dataclasses import FrozenInstanceError
 
 MAVEN = BuildTool.MAVEN
 WRAPPER = BuildTool.WRAPPER
@@ -51,13 +52,13 @@ class ProjectDirMixin(unittest.TestCase):
 
 # ── metadata & command builders ───────────────────────────────────────────
 
+
 class TestMetadata(unittest.TestCase):
     def test_ids_and_display(self) -> None:
         self.assertEqual(MAVEN.id, "mvn")
         self.assertEqual(WRAPPER.id, "mvnw")
         self.assertEqual(MVND.id, "mvnd")
-        self.assertEqual((MAVEN.display, WRAPPER.display, MVND.display),
-                         ("Maven", "Maven Wrapper", "Maven Daemon"))
+        self.assertEqual((MAVEN.display, WRAPPER.display, MVND.display), ("Maven", "Maven Wrapper", "Maven Daemon"))
 
     def test_enum_order_is_mvn_first(self) -> None:
         self.assertEqual(list(BuildTool), [MAVEN, WRAPPER, MVND])
@@ -100,14 +101,17 @@ class TestCommandBuilders(unittest.TestCase):
     def test_get_with_version(self) -> None:
         self.assertEqual(
             MAVEN.get_cmd("com.google.guava:guava", "33.0.0-jre"),
-            ["mvn", "dependency:get", "-Dartifact=com.google.guava:guava:33.0.0-jre"])
+            ["mvn", "dependency:get", "-Dartifact=com.google.guava:guava:33.0.0-jre"],
+        )
 
     def test_get_without_version(self) -> None:
-        self.assertEqual(MVND.get_cmd("org.slf4j:slf4j-api"),
-                         ["mvnd", "dependency:get", "-Dartifact=org.slf4j:slf4j-api"])
+        self.assertEqual(
+            MVND.get_cmd("org.slf4j:slf4j-api"), ["mvnd", "dependency:get", "-Dartifact=org.slf4j:slf4j-api"]
+        )
 
 
 # ── detection ──────────────────────────────────────────────────────────────
+
 
 class TestDetect(ProjectDirMixin):
     def test_wrapper_script_resolves(self) -> None:
@@ -168,8 +172,8 @@ class TestDetect(ProjectDirMixin):
 
 class TestDetectMultiModule(ProjectDirMixin):
     def test_wrapper_found_in_parent(self) -> None:
-        self.touch("mvnw")                                # repo root == self.dir
-        module = self.subdir("modules", "api")            # nested module
+        self.touch("mvnw")  # repo root == self.dir
+        module = self.subdir("modules", "api")  # nested module
         result = detect(module)
         self.assertEqual(result.tool, WRAPPER)
         self.assertEqual(result.wrapper_dir, os.path.abspath(self.dir))
@@ -205,7 +209,7 @@ class TestDetectRobustness(ProjectDirMixin):
     def test_detection_result_is_frozen(self) -> None:
         result = detect(self.dir)
         self.assertIsInstance(result, Detection)
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             result.tool = MVND  # type: ignore[misc]
 
 

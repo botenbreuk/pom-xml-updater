@@ -10,12 +10,12 @@ Run from the repo root with:
 
     python -m unittest tests.test_settings_build_tool
 """
+
 from __future__ import annotations
 
 import os
 import tempfile
 import unittest
-
 from models.settings import AppSettings
 
 
@@ -50,6 +50,7 @@ class SettingsIsolationMixin(unittest.TestCase):
 
 # ── defaults ───────────────────────────────────────────────────────────────
 
+
 class TestDefaults(SettingsIsolationMixin):
     def test_field_defaults(self) -> None:
         s = AppSettings()
@@ -63,6 +64,7 @@ class TestDefaults(SettingsIsolationMixin):
 
 
 # ── round-trips ──────────────────────────────────────────────────────────────
+
 
 class TestRoundTrip(SettingsIsolationMixin):
     def test_default_tool_persists(self) -> None:
@@ -96,6 +98,7 @@ class TestRoundTrip(SettingsIsolationMixin):
 
 
 # ── override helpers ─────────────────────────────────────────────────────────
+
 
 class TestOverrideHelpers(SettingsIsolationMixin):
     def test_lookup_returns_none_when_unset(self) -> None:
@@ -139,10 +142,11 @@ class TestOverrideHelpers(SettingsIsolationMixin):
 
 # ── sanitization on load ─────────────────────────────────────────────────────
 
+
 class TestSanitization(SettingsIsolationMixin):
     def test_bad_default_tool_falls_back_to_mvn(self) -> None:
         s = AppSettings()
-        s.default_build_tool = "gradle"   # not supported
+        s.default_build_tool = "gradle"  # not supported
         s.save()
         self.assertEqual(self.fresh_loaded().default_build_tool, "mvn")
 

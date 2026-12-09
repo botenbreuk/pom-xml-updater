@@ -17,19 +17,22 @@ its index stopped picking up new releases, so most versions had no date and
 passed the age filter unchecked.  All requests go through ``HttpClient``,
 which spaces them out and backs off when Maven Central rate-limits.
 """
+
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
-from functools import cmp_to_key
-from typing import Optional, Protocol
-
 import requests
-
 from .http_client import HttpClient, parse_http_date
 from .maven_versions import (
-    categorize_bump, compare_versions, is_stable, max_version, numeric_parts,
+    categorize_bump,
+    compare_versions,
+    is_stable,
+    max_version,
+    numeric_parts,
 )
+from datetime import UTC, datetime, timedelta
+from functools import cmp_to_key
+from typing import Protocol
 
 REPO_URL = "https://repo1.maven.org/maven2"
 MAX_CANDIDATES = 10  # versions per bump kind to date-check before giving up
@@ -50,7 +53,7 @@ class MavenFetchError(Exception):
 class PublishDates(Protocol):
     """The per-version facts resolve_updates asks for, looked up on demand."""
 
-    def published(self, version: str) -> Optional[datetime]:
+    def published(self, version: str) -> datetime | None:
         """When *version* was published (UTC), or None when unknown."""
 
     def exists(self, version: str) -> bool:
@@ -61,7 +64,7 @@ def fetch_updates(
     name: str,
     current_version: str,
     min_age_days: int,
-    http: Optional[HttpClient] = None,
+    http: HttpClient | None = None,
 ) -> dict:
     """
     Look up ``groupId:artifactId`` *name* on Maven Central and return the
@@ -98,8 +101,7 @@ def fetch_updates(
             if is_stable(v):
                 newest_stable = max_version(newest_stable, v)
         repo_url = artifact.repo_url(newest_stable) if newest_stable else None
-        return resolve_updates(current_version, versions, artifact, min_age_days,
-                               repo_url=repo_url)
+        return resolve_updates(current_version, versions, artifact, min_age_days, repo_url=repo_url)
     finally:
         if http is None:
             client.close()
@@ -110,8 +112,8 @@ def resolve_updates(
     versions: list[str],
     dates: PublishDates,
     min_age_days: int,
-    repo_url: Optional[str] = None,
-    now: Optional[datetime] = None,
+    repo_url: str | None = None,
+    now: datetime | None = None,
 ) -> dict:
     """
     Pick the best patch / minor / major upgrade of *current_version* among
@@ -133,9 +135,9 @@ def resolve_updates(
 
     *dates* is only asked about the versions these checks need.
     """
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
 
-    def age(when: Optional[datetime]) -> Optional[int]:
+    def age(when: datetime | None) -> int | None:
         return max(0, (now - when).days) if when is not None else None
 
     current_published = dates.published(current_version)
@@ -178,8 +180,10 @@ def resolve_updates(
 
 # ── internal helpers ─────────────────────────────────────────────────────────
 
-def _series_start(current_version: str, current_published: Optional[datetime],
-                  versions: list[str], dates: PublishDates) -> Optional[datetime]:
+
+def _series_start(
+    current_version: str, current_published: datetime | None, versions: list[str], dates: PublishDates
+) -> datetime | None:
     """
     When the current major series started: the publish date of its lowest
     version (pre-releases included), one lookup instead of dating the whole
@@ -194,7 +198,7 @@ def _series_start(current_version: str, current_published: Optional[datetime],
     return min(known) if known else None
 
 
-def _major(version: str) -> Optional[int]:
+def _major(version: str) -> int | None:
     parts = numeric_parts(version)
     return parts[0] if parts is not None else None
 
@@ -210,7 +214,7 @@ class _Artifact:
         self._name = f"{group_id}:{artifact_id}"
         self._artifact_id = artifact_id
         self._base = f"{REPO_URL}/{group_id.replace('.', '/')}/{artifact_id}"
-        self._dates: dict[str, Optional[datetime]] = {}
+        self._dates: dict[str, datetime | None] = {}
         self._missing: set[str] = set()
 
     def versions(self) -> list[str]:
@@ -222,7 +226,7 @@ class _Artifact:
             raise self._http_error(resp)
         return [m.group(1).strip() for m in _METADATA_VERSION_RE.finditer(resp.text)]
 
-    def published(self, version: str) -> Optional[datetime]:
+    def published(self, version: str) -> datetime | None:
         """The Last-Modified time of *version*'s pom, i.e. when it was published."""
         if version not in self._dates:
             resp = self._send("HEAD", self._pom_url(version))
@@ -235,7 +239,7 @@ class _Artifact:
         self.published(version)
         return version not in self._missing
 
-    def repo_url(self, version: str) -> Optional[str]:
+    def repo_url(self, version: str) -> str | None:
         """The source-repository link from *version*'s pom (best effort); remembers its date too."""
         try:
             resp = self._http.request("GET", self._pom_url(version))
@@ -266,7 +270,7 @@ class _Artifact:
         return MavenFetchError(f"Maven Central returned HTTP {resp.status_code} for '{what}'.")
 
 
-def _scm_url(pom_text: str) -> Optional[str]:
+def _scm_url(pom_text: str) -> str | None:
     """The browseable source link in a pom: ``<scm><url>``, else the project ``<url>``."""
     scm = re.search(r"<scm>(.*?)</scm>", pom_text, re.S)
     if scm:
@@ -279,13 +283,13 @@ def _scm_url(pom_text: str) -> Optional[str]:
     return _normalize_repo_url(url.group(1)) if url else None
 
 
-def _normalize_repo_url(raw: str) -> Optional[str]:
+def _normalize_repo_url(raw: str) -> str | None:
     """Normalise scm-style URLs to a browseable https:// URL."""
     raw = re.sub(r"^scm:git[:@]?", "", raw)
     raw = re.sub(r"^git\+", "", raw)
     raw = re.sub(r"^git://", "https://", raw)
     raw = re.sub(r"^ssh://[^@]+@", "https://", raw)
-    m = re.match(r"^git@([^:]+):(.+)$", raw)   # git@github.com:user/repo
+    m = re.match(r"^git@([^:]+):(.+)$", raw)  # git@github.com:user/repo
     if m:
         raw = f"https://{m.group(1)}/{m.group(2)}"
     raw = re.sub(r"\.git$", "", raw.rstrip("/"))

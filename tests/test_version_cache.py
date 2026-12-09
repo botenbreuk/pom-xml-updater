@@ -8,21 +8,28 @@ Run from the repo root with:
 
     python -m unittest tests.test_version_cache
 """
+
 from __future__ import annotations
 
 import json
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from core import version_cache
+from core.version_cache import VersionCache
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
-from core import version_cache
-from core.version_cache import VersionCache
-
-_UPDATES = {"latest_patch": None, "latest_minor": "1.1.0", "latest_major": None,
-            "patch_age": None, "minor_age": 30, "major_age": None,
-            "current_age": 400, "repo_url": None}
+_UPDATES = {
+    "latest_patch": None,
+    "latest_minor": "1.1.0",
+    "latest_major": None,
+    "patch_age": None,
+    "minor_age": 30,
+    "major_age": None,
+    "current_age": 400,
+    "repo_url": None,
+}
 
 
 class TestCacheFormat(unittest.TestCase):
@@ -35,10 +42,17 @@ class TestCacheFormat(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def test_entries_from_before_repo1_dates_are_ignored(self) -> None:
-        self.path.write_text(json.dumps({"org.example:a@1.0.0": {
-            "fetched_at": datetime.now(timezone.utc).isoformat(),
-            "versions": _UPDATES,
-        }}), encoding="utf-8")
+        self.path.write_text(
+            json.dumps(
+                {
+                    "org.example:a@1.0.0": {
+                        "fetched_at": datetime.now(UTC).isoformat(),
+                        "versions": _UPDATES,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
         self.assertIsNone(VersionCache().get("org.example:a", "1.0.0", 24))
 
     def test_fresh_entries_are_served_after_a_reload(self) -> None:

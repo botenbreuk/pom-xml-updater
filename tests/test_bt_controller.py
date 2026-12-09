@@ -7,24 +7,25 @@ Signals are delivered synchronously to Python slots (direct connections), so a
 QCoreApplication is enough — no event loop needed.  Storage is isolated to a
 temp config dir so nothing touches the developer's real settings.
 """
+
 from __future__ import annotations
 
 import os
 import tempfile
 import unittest
-
-from PyQt6.QtCore import QCoreApplication
-
-from models.settings import AppSettings
 from app.build_tool_controller import BuildToolController
+from models.settings import AppSettings
+from PyQt6.QtCore import QCoreApplication
 
 _app = QCoreApplication.instance() or QCoreApplication([])
 
 
 class BuildToolControllerTest(unittest.TestCase):
     def setUp(self) -> None:
-        proj = tempfile.TemporaryDirectory(); self.addCleanup(proj.cleanup)
-        cfg = tempfile.TemporaryDirectory();  self.addCleanup(cfg.cleanup)
+        proj = tempfile.TemporaryDirectory()
+        self.addCleanup(proj.cleanup)
+        cfg = tempfile.TemporaryDirectory()
+        self.addCleanup(cfg.cleanup)
         self.proj = proj.name
 
         backup = {v: os.environ.get(v) for v in ("XDG_CONFIG_HOME", "APPDATA")}
@@ -87,7 +88,8 @@ class BuildToolControllerTest(unittest.TestCase):
         self.assertTrue(changed)
 
         # a fresh controller over the reloaded settings resolves straight to mvnd
-        reloaded = AppSettings(); reloaded.load()
+        reloaded = AppSettings()
+        reloaded.load()
         bt2 = BuildToolController(reloaded)
         bt2.setProject(self.proj)
         self.assertEqual(bt2.activeId, "mvnd")
@@ -107,7 +109,7 @@ class BuildToolControllerTest(unittest.TestCase):
         bt = BuildToolController(AppSettings())
         bt.setProject(self.proj)
         bt.choose("gradle", True)
-        self.assertEqual(bt.activeId, "mvnw")   # unchanged
+        self.assertEqual(bt.activeId, "mvnw")  # unchanged
 
     def test_reevaluate_follows_settings_change(self) -> None:
         settings = AppSettings()

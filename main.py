@@ -6,6 +6,7 @@ Runs the Qt Quick (QML) front-end.
 Run with:
     python main.py [path/to/pom.xml]
 """
+
 import os
 import signal
 import sys
@@ -13,19 +14,18 @@ import sys
 # Make the project root importable from any working directory
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from _version import VERSION
+from app.app_controller import AppController
+from app.build_tool_controller import BuildToolController
+from app.git_controller import GitController
+from app.install_controller import InstallController
+from app.project_controller import ProjectController
+from core.version_cache import VersionCache
+from models.settings import AppSettings
 from PyQt6.QtCore import QUrl
 from PyQt6.QtGui import QIcon, QPixmap
 from PyQt6.QtQml import QQmlApplicationEngine
 from PyQt6.QtWidgets import QApplication
-
-from app.app_controller import AppController
-from app.project_controller import ProjectController
-from app.install_controller import InstallController
-from app.git_controller import GitController
-from app.build_tool_controller import BuildToolController
-from core.version_cache import VersionCache
-from models.settings import AppSettings
-from _version import VERSION
 
 # Resource root: the PyInstaller bundle dir when frozen, else the source tree.
 _ROOT = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
@@ -60,11 +60,10 @@ def main() -> None:
 
     # The active build tool follows the open project; the status-bar version
     # follows the active build tool.
-    project_controller.projectChanged.connect(
-        lambda: bt_controller.setProject(project_controller.projectDir))
+    project_controller.projectChanged.connect(lambda: bt_controller.setProject(project_controller.projectDir))
     bt_controller.activeChanged.connect(
-        lambda: app_controller.refreshToolVersion(bt_controller.activeId,
-                                                  bt_controller.projectDir))
+        lambda: app_controller.refreshToolVersion(bt_controller.activeId, bt_controller.projectDir)
+    )
     # Default / override edits in Settings re-resolve the open project's tool.
     app_controller.toolSettingsChanged.connect(bt_controller.reevaluate)
     # A pinned choice from the picker refreshes the Settings overrides list.

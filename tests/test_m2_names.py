@@ -7,17 +7,16 @@ Run from the repo root with:
 
     python -m unittest tests.test_m2_names
 """
+
 from __future__ import annotations
 
 import os
 import tempfile
 import unittest
-
-from PyQt6.QtCore import QCoreApplication
-
 from app.dependency_model import ROLE, DependencyModel
 from core.m2_repo import artifact_pom_name
 from models.dependency import DependencyInfo
+from PyQt6.QtCore import QCoreApplication
 
 _app = QCoreApplication.instance() or QCoreApplication([])
 
@@ -40,14 +39,14 @@ class LocalRepoMixin(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.repo = tmp.name
 
-    def install(self, version: str, name_xml: str = "", pom: str | None = None,
-                coordinate: str = "org.example:widgets") -> None:
+    def install(
+        self, version: str, name_xml: str = "", pom: str | None = None, coordinate: str = "org.example:widgets"
+    ) -> None:
         group_id, artifact_id = coordinate.split(":")
         version_dir = os.path.join(self.repo, *group_id.split("."), artifact_id, version)
         os.makedirs(version_dir)
         text = pom if pom is not None else _POM.format(artifact=artifact_id, name=name_xml)
-        with open(os.path.join(version_dir, f"{artifact_id}-{version}.pom"), "w",
-                  encoding="utf-8") as f:
+        with open(os.path.join(version_dir, f"{artifact_id}-{version}.pom"), "w", encoding="utf-8") as f:
             f.write(text)
 
     def name_of(self, version: str, coordinate: str = "org.example:widgets") -> str | None:
@@ -55,6 +54,7 @@ class LocalRepoMixin(unittest.TestCase):
 
 
 # ── reading <name> ───────────────────────────────────────────────────────────
+
 
 class TestPomName(LocalRepoMixin):
     def test_project_name_is_read_not_nested_names(self) -> None:
@@ -66,8 +66,7 @@ class TestPomName(LocalRepoMixin):
         self.assertEqual(self.name_of("1.0"), "Example Widgets")
 
     def test_pom_without_namespace(self) -> None:
-        self.install("1.0", pom="<project><artifactId>widgets</artifactId>"
-                                "<name>Plain Widgets</name></project>")
+        self.install("1.0", pom="<project><artifactId>widgets</artifactId><name>Plain Widgets</name></project>")
         self.assertEqual(self.name_of("1.0"), "Plain Widgets")
 
     def test_coordinate_references_are_filled_in(self) -> None:
@@ -90,6 +89,7 @@ class TestPomName(LocalRepoMixin):
 
 
 # ── which POM is read ────────────────────────────────────────────────────────
+
 
 class TestPomChoice(LocalRepoMixin):
     def test_version_in_use_wins(self) -> None:
@@ -115,10 +115,10 @@ class TestPomChoice(LocalRepoMixin):
 
 # ── table role ───────────────────────────────────────────────────────────────
 
+
 class TestDisplayNameRole(unittest.TestCase):
     def test_pom_name_or_coordinates(self) -> None:
-        named = DependencyInfo("org.example:widgets", "dependencies", "1.0", "1.0",
-                               pom_name="Example Widgets")
+        named = DependencyInfo("org.example:widgets", "dependencies", "1.0", "1.0", pom_name="Example Widgets")
         unnamed = DependencyInfo("org.example:gadgets", "dependencies", "1.0", "1.0")
         model = DependencyModel()
         model.set_deps([named, unnamed])

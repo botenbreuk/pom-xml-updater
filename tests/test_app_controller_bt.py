@@ -5,24 +5,24 @@ the global default and the per-folder override list/removal.
 Storage is isolated to a temp config dir; a QCoreApplication is created so the
 controller's Qt machinery works headlessly.
 """
+
 from __future__ import annotations
 
 import os
 import tempfile
 import unittest
-
-from PyQt6.QtCore import QCoreApplication
-
-from models.settings import AppSettings
-from core.version_cache import VersionCache
 from app.app_controller import AppController
+from core.version_cache import VersionCache
+from models.settings import AppSettings
+from PyQt6.QtCore import QCoreApplication
 
 _app = QCoreApplication.instance() or QCoreApplication([])
 
 
 class AppControllerBuildToolTest(unittest.TestCase):
     def setUp(self) -> None:
-        cfg = tempfile.TemporaryDirectory(); self.addCleanup(cfg.cleanup)
+        cfg = tempfile.TemporaryDirectory()
+        self.addCleanup(cfg.cleanup)
         env_vars = ("XDG_CONFIG_HOME", "APPDATA", "XDG_CACHE_HOME")
         backup = {v: os.environ.get(v) for v in env_vars}
         for v in env_vars:
@@ -37,7 +37,8 @@ class AppControllerBuildToolTest(unittest.TestCase):
 
         self.addCleanup(restore)
 
-        self.settings = AppSettings(); self.settings.load()
+        self.settings = AppSettings()
+        self.settings.load()
         self.appc = AppController(self.settings, VersionCache())
         self.addCleanup(self.appc.shutdown)
 
@@ -50,7 +51,8 @@ class AppControllerBuildToolTest(unittest.TestCase):
         self.appc.setDefaultBuildTool("mvnd")
         self.assertEqual(self.appc.defaultBuildTool, "mvnd")
         self.assertEqual(len(spy), 1)
-        reloaded = AppSettings(); reloaded.load()
+        reloaded = AppSettings()
+        reloaded.load()
         self.assertEqual(reloaded.default_build_tool, "mvnd")
 
     def test_set_default_invalid_is_noop(self) -> None:
@@ -68,7 +70,8 @@ class AppControllerBuildToolTest(unittest.TestCase):
         self.settings.set_build_tool_override("/a", "mvnw")
         self.appc.removeBuildToolOverride("/a")
         self.assertEqual(self.appc.buildToolOverrides, [])
-        reloaded = AppSettings(); reloaded.load()
+        reloaded = AppSettings()
+        reloaded.load()
         self.assertEqual(reloaded.build_tool_overrides, {})
 
     def test_picker_pin_refreshes_overrides_list(self) -> None:
@@ -77,6 +80,7 @@ class AppControllerBuildToolTest(unittest.TestCase):
         # object, but App still needs its notify to fire.  main.py wires
         # overridesChanged -> toolSettingsChanged.
         from app.build_tool_controller import BuildToolController
+
         bt = BuildToolController(self.settings)
         bt.overridesChanged.connect(self.appc.toolSettingsChanged)
         spy: list[int] = []
@@ -86,8 +90,9 @@ class AppControllerBuildToolTest(unittest.TestCase):
         bt.choose("mvnd", True)
 
         self.assertTrue(spy, "toolSettingsChanged should fire so the panel re-reads the list")
-        self.assertEqual(self.appc.buildToolOverrides,
-                         [{"path": "/tmp/demo-proj", "tool": "mvnd", "name": "Maven Daemon"}])
+        self.assertEqual(
+            self.appc.buildToolOverrides, [{"path": "/tmp/demo-proj", "tool": "mvnd", "name": "Maven Daemon"}]
+        )
 
 
 if __name__ == "__main__":

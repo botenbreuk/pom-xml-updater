@@ -7,16 +7,16 @@ badge can be cleared — the pom.xml equivalent of comparing lockfile mtimes —
 and to read each artifact's human-readable ``<name>`` from its own POM
 without going online.
 """
+
 from __future__ import annotations
 
 import os
 import re
 import xml.etree.ElementTree as ET
+from collections.abc import Iterator
+from core.maven_versions import compare_versions
 from functools import cmp_to_key
 from pathlib import Path
-from typing import Iterator, Optional
-
-from core.maven_versions import compare_versions
 
 _PLACEHOLDER = re.compile(r"\$\{([^}]+)\}")
 
@@ -25,8 +25,7 @@ def default_local_repo() -> Path:
     return Path.home() / ".m2" / "repository"
 
 
-def artifact_in_local_repo(name: str, version: str,
-                           repo_dir: "str | os.PathLike | None" = None) -> bool:
+def artifact_in_local_repo(name: str, version: str, repo_dir: str | os.PathLike | None = None) -> bool:
     """True when ``groupId:artifactId`` *name* at *version* exists in the
     local repository (any file present in its version directory)."""
     group_id, _, artifact_id = name.partition(":")
@@ -40,8 +39,7 @@ def artifact_in_local_repo(name: str, version: str,
         return False
 
 
-def artifact_pom_name(name: str, version: str,
-                      repo_dir: "str | os.PathLike | None" = None) -> Optional[str]:
+def artifact_pom_name(name: str, version: str, repo_dir: str | os.PathLike | None = None) -> str | None:
     """The ``<name>`` that ``groupId:artifactId`` *name* declares in its own
     POM in the local repository, read from *version* when that is
     downloaded, else from the newest version that is.  None when no POM is
@@ -63,14 +61,13 @@ def _versions_to_try(artifact_dir: Path, version: str) -> Iterator[str]:
     if version:
         yield version
     try:
-        others = [d.name for d in artifact_dir.iterdir()
-                  if d.is_dir() and d.name != version]
+        others = [d.name for d in artifact_dir.iterdir() if d.is_dir() and d.name != version]
     except OSError:
         return
     yield from sorted(others, key=cmp_to_key(compare_versions), reverse=True)
 
 
-def _pom_name(pom: Path, group_id: str, artifact_id: str, version: str) -> Optional[str]:
+def _pom_name(pom: Path, group_id: str, artifact_id: str, version: str) -> str | None:
     """The project-level ``<name>`` of *pom* with whitespace collapsed and
     ``${...}`` references to the coordinates or the POM's own properties
     filled in.  None when it is missing, empty or still unresolved."""
@@ -78,16 +75,17 @@ def _pom_name(pom: Path, group_id: str, artifact_id: str, version: str) -> Optio
         root = ET.parse(pom).getroot()
     except (OSError, ET.ParseError):
         return None
-    ns = root.tag[:root.tag.find("}") + 1]     # "{http://maven.apache.org/POM/4.0.0}" or ""
+    ns = root.tag[: root.tag.find("}") + 1]  # "{http://maven.apache.org/POM/4.0.0}" or ""
     name = " ".join((root.findtext(f"{ns}name") or "").split())
     if "${" in name:
-        known = {f"{prefix}{key}": value
-                 for prefix in ("project.", "pom.", "")
-                 for key, value in (("groupId", group_id), ("artifactId", artifact_id),
-                                    ("version", version))}
+        known = {
+            f"{prefix}{key}": value
+            for prefix in ("project.", "pom.", "")
+            for key, value in (("groupId", group_id), ("artifactId", artifact_id), ("version", version))
+        }
         properties = root.find(f"{ns}properties")
         if properties is not None:
             for prop in properties:
-                known.setdefault(prop.tag[len(ns):], (prop.text or "").strip())
+                known.setdefault(prop.tag[len(ns) :], (prop.text or "").strip())
         name = _PLACEHOLDER.sub(lambda m: known.get(m.group(1), m.group(0)), name)
     return name if name and "${" not in name else None

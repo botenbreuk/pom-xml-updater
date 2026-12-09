@@ -6,10 +6,10 @@ Run from the repo root with:
 
     python -m unittest tests.test_maven_versions
 """
+
 from __future__ import annotations
 
 import unittest
-
 from core.maven_versions import (
     categorize_bump,
     compare_versions,
@@ -65,14 +65,32 @@ class TestCompare(unittest.TestCase):
 
 class TestIsStable(unittest.TestCase):
     def test_stable(self) -> None:
-        for v in ("2.7.18", "32.1.2-jre", "31.1-android", "6.2.0.Final",
-                  "4.3.30.RELEASE", "2.0.1.GA", "20231013", "1.0-1", "9.4.53.v20231009"):
+        for v in (
+            "2.7.18",
+            "32.1.2-jre",
+            "31.1-android",
+            "6.2.0.Final",
+            "4.3.30.RELEASE",
+            "2.0.1.GA",
+            "20231013",
+            "1.0-1",
+            "9.4.53.v20231009",
+        ):
             self.assertTrue(is_stable(v), v)
 
     def test_unstable(self) -> None:
-        for v in ("1.0.0-SNAPSHOT", "5.0.0-RC1", "6.0.0-M3", "1.2.3-alpha",
-                  "2.0.0-beta-4", "7.0.0.CR2", "3.0.0-milestone.1",
-                  "2.3.0-b170201.1204", "1.0.0-preview", "17-ea"):
+        for v in (
+            "1.0.0-SNAPSHOT",
+            "5.0.0-RC1",
+            "6.0.0-M3",
+            "1.2.3-alpha",
+            "2.0.0-beta-4",
+            "7.0.0.CR2",
+            "3.0.0-milestone.1",
+            "2.3.0-b170201.1204",
+            "1.0.0-preview",
+            "17-ea",
+        ):
             self.assertFalse(is_stable(v), v)
 
 

@@ -3,19 +3,23 @@ Controller that runs the active build tool's resolve command in the project
 directory and streams the output live to the QML overlay.  Exposed to QML as
 the ``Install`` property.
 """
+
 from __future__ import annotations
 
 import re
 import shutil
 import sys
-
-from PyQt6.QtCore import (
-    QObject, QProcess, QProcessEnvironment, pyqtProperty, pyqtSignal, pyqtSlot,
-)
-
-from core.java_env import java_path_env
 from core.build_tool import BuildTool, wrapper_script_path
+from core.java_env import java_path_env
 from models.settings import AppSettings
+from PyQt6.QtCore import (
+    QObject,
+    QProcess,
+    QProcessEnvironment,
+    pyqtProperty,
+    pyqtSignal,
+    pyqtSlot,
+)
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[()][AB012]")
 
@@ -36,7 +40,7 @@ class InstallController(QObject):
         self._process: QProcess | None = None
         self._tool: BuildTool | None = None
         self._running = False
-        self._status = "running"          # running | ok | error
+        self._status = "running"  # running | ok | error
         self._status_text = ""
         self._output = ""
 
@@ -86,8 +90,7 @@ class InstallController(QObject):
             self._on_failed_to_start()
 
     @staticmethod
-    def _invocation(tool: BuildTool, path_env: str,
-                    project_dir: str) -> tuple[str, list[str]]:
+    def _invocation(tool: BuildTool, path_env: str, project_dir: str) -> tuple[str, list[str]]:
         """Build the (program, args) to run the tool's resolve for this platform."""
         argv = tool.install_cmd()
         if tool is BuildTool.WRAPPER:

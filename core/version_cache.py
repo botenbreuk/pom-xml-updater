@@ -14,14 +14,14 @@ rather than after the TTL.  Format 2 gets publish dates from repo1; format 1
 (no number) took them from the search index, whose missing dates let most
 versions through the age filter.
 """
+
 from __future__ import annotations
 
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Optional
 
 CACHE_FORMAT = 2
 
@@ -54,7 +54,7 @@ class VersionCache:
 
     # ── public API ────────────────────────────────────────────────────────────
 
-    def get(self, name: str, current_version: str, ttl_hours: int) -> Optional[dict]:
+    def get(self, name: str, current_version: str, ttl_hours: int) -> dict | None:
         """
         Return the cached update dict for *name* at *current_version* if it
         was fetched within *ttl_hours* in the current format.  Returns
@@ -68,8 +68,8 @@ class VersionCache:
         try:
             fetched_at = datetime.fromisoformat(entry["fetched_at"])
             if fetched_at.tzinfo is None:
-                fetched_at = fetched_at.replace(tzinfo=timezone.utc)
-            age_s = (datetime.now(timezone.utc) - fetched_at).total_seconds()
+                fetched_at = fetched_at.replace(tzinfo=UTC)
+            age_s = (datetime.now(UTC) - fetched_at).total_seconds()
             if age_s > ttl_hours * 3600:
                 return None
         except Exception:
@@ -80,7 +80,7 @@ class VersionCache:
         """Store *versions* for *name*@*current_version* with the current UTC timestamp."""
         self._data[self._key(name, current_version)] = {
             "format": CACHE_FORMAT,
-            "fetched_at": datetime.now(timezone.utc).isoformat(),
+            "fetched_at": datetime.now(UTC).isoformat(),
             "versions": versions,
         }
         self._dirty = True
@@ -112,13 +112,13 @@ class VersionCache:
 
     def stats(self) -> dict:
         """Return basic cache statistics: count, oldest_at, newest_at (UTC datetimes)."""
-        oldest_at: Optional[datetime] = None
-        newest_at: Optional[datetime] = None
+        oldest_at: datetime | None = None
+        newest_at: datetime | None = None
         for entry in self._data.values():
             try:
                 dt = datetime.fromisoformat(entry["fetched_at"])
                 if dt.tzinfo is None:
-                    dt = dt.replace(tzinfo=timezone.utc)
+                    dt = dt.replace(tzinfo=UTC)
                 if oldest_at is None or dt < oldest_at:
                     oldest_at = dt
                 if newest_at is None or dt > newest_at:

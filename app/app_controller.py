@@ -5,29 +5,32 @@ Owns the persistent :class:`AppSettings`, the resolved light/dark theme, and
 the asynchronously-fetched ``java`` / build-tool version strings shown in the
 status bar.  Screen-specific logic lives in dedicated controllers.
 """
+
 from __future__ import annotations
 
 import re
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
-
-from PyQt6.QtCore import (
-    QObject, QThread, pyqtProperty, pyqtSignal, pyqtSlot,
-)
-
 from _version import VERSION
+from core.build_tool import DEFAULT_TOOL, BuildTool, wrapper_script_path
 from core.java_env import java_path_env
 from core.version_cache import VersionCache
-from core.build_tool import DEFAULT_TOOL, BuildTool, wrapper_script_path
+from datetime import UTC, datetime, timedelta
 from models.settings import AppSettings
+from PyQt6.QtCore import (
+    QObject,
+    QThread,
+    pyqtProperty,
+    pyqtSignal,
+    pyqtSlot,
+)
 
 
 def _fmt_ago(dt: datetime | None) -> str:
     if dt is None:
         return "never"
-    secs = (datetime.now(timezone.utc) - dt).total_seconds()
+    secs = (datetime.now(UTC) - dt).total_seconds()
     if secs < 60:
         return "just now"
     if secs < 3600:
@@ -60,10 +63,9 @@ def _fmt_duration(secs: float) -> str:
 class _VersionFetcher(QObject):
     """Fetches ``java -version`` and ``<tool> --version`` on a background thread."""
 
-    versions_ready = pyqtSignal(str, str, str)   # (tool_id, java_version, tool_version)
+    versions_ready = pyqtSignal(str, str, str)  # (tool_id, java_version, tool_version)
 
-    def __init__(self, tool: BuildTool, project_dir: str = "",
-                 parent: QObject | None = None) -> None:
+    def __init__(self, tool: BuildTool, project_dir: str = "", parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._tool = tool
         self._project_dir = project_dir
@@ -78,8 +80,14 @@ class _VersionFetcher(QObject):
             if sys.platform != "win32" and not program.startswith(("/", ".")):
                 program = shutil.which(cmd[0], path=env["PATH"]) or cmd[0]
             try:
-                r = subprocess.run([program, *cmd[1:]], capture_output=True, text=True,
-                                   timeout=20, env=env, shell=sys.platform == "win32")
+                r = subprocess.run(
+                    [program, *cmd[1:]],
+                    capture_output=True,
+                    text=True,
+                    timeout=20,
+                    env=env,
+                    shell=sys.platform == "win32",
+                )
                 return (r.stdout, r.stderr) if r.returncode == 0 else ("", "")
             except Exception:
                 return "", ""
@@ -116,8 +124,9 @@ class AppController(QObject):
     flash = pyqtSignal(str)
     reFetchRequested = pyqtSignal()
 
-    def __init__(self, settings: AppSettings | None = None, cache: VersionCache | None = None,
-                 parent: QObject | None = None) -> None:
+    def __init__(
+        self, settings: AppSettings | None = None, cache: VersionCache | None = None, parent: QObject | None = None
+    ) -> None:
         super().__init__(parent)
         if settings is None:
             settings = AppSettings()
@@ -128,8 +137,7 @@ class AppController(QObject):
 
         self._java_version = ""
         self._tool_version = ""
-        self._active_tool = (BuildTool.from_id(self._settings.default_build_tool)
-                             or DEFAULT_TOOL)
+        self._active_tool = BuildTool.from_id(self._settings.default_build_tool) or DEFAULT_TOOL
         self._ver_jobs: list[tuple[QThread, _VersionFetcher]] = []
         self._start_version_fetch(self._active_tool, "")
 
@@ -257,9 +265,8 @@ class AppController(QObject):
         parts = [f"{count} {pkg} cached", f"last updated {_fmt_ago(newest_at)}"]
         if oldest_at is not None:
             expires_at = oldest_at + timedelta(hours=ttl)
-            remaining = (expires_at - datetime.now(timezone.utc)).total_seconds()
-            parts.append("refresh overdue" if remaining <= 0
-                         else f"refreshes in {_fmt_duration(remaining)}")
+            remaining = (expires_at - datetime.now(UTC)).total_seconds()
+            parts.append("refresh overdue" if remaining <= 0 else f"refreshes in {_fmt_duration(remaining)}")
         return " · ".join(parts)
 
     # ── build-tool settings ─────────────────────────────────────────────────────
@@ -284,8 +291,7 @@ class AppController(QObject):
         out = []
         for path, tool_id in sorted(self._settings.build_tool_overrides.items()):
             tool = BuildTool.from_id(tool_id)
-            out.append({"path": path, "tool": tool_id,
-                        "name": tool.display if tool else tool_id})
+            out.append({"path": path, "tool": tool_id, "name": tool.display if tool else tool_id})
         return out
 
     @pyqtSlot(str)
@@ -316,7 +322,7 @@ class AppController(QObject):
         if tool is None or tool is self._active_tool:
             return
         self._active_tool = tool
-        self._tool_version = ""          # clear until the new probe returns
+        self._tool_version = ""  # clear until the new probe returns
         self.versionsChanged.emit()
         self._start_version_fetch(tool, project_dir)
 
@@ -349,7 +355,7 @@ class AppController(QObject):
     @pyqtSlot(str, str, str)
     def _on_versions_fetched(self, tool_id: str, java_v: str, tool_v: str) -> None:
         self._java_version = java_v
-        if tool_id == self._active_tool.id:      # ignore stale results
+        if tool_id == self._active_tool.id:  # ignore stale results
             self._tool_version = tool_v
         self.versionsChanged.emit()
 

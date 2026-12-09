@@ -1,44 +1,44 @@
 from __future__ import annotations
+
 from dataclasses import dataclass
-from typing import Optional
 
 
 @dataclass
 class DependencyInfo:
-    name: str             # Maven coordinate "groupId:artifactId"
-    group: str            # 'dependencies' | 'dependencyManagement' | 'plugins' | 'parent'
-    raw_constraint: str   # version text as written in pom.xml, e.g. '1.2.3' or '${spring.version}'
+    name: str  # Maven coordinate "groupId:artifactId"
+    group: str  # 'dependencies' | 'dependencyManagement' | 'plugins' | 'parent'
+    raw_constraint: str  # version text as written in pom.xml, e.g. '1.2.3' or '${spring.version}'
     current_version: str  # resolved version, e.g. '1.2.3'
 
     # Set when the version is defined via a <properties> entry:
-    property_name: Optional[str] = None
+    property_name: str | None = None
 
     # The <name> from the artifact's own POM in the local repository (None = unknown):
-    pom_name: Optional[str] = None
+    pom_name: str | None = None
 
     # Populated after the Maven Central fetch:
-    latest_patch: Optional[str] = None
-    latest_minor: Optional[str] = None
-    latest_major: Optional[str] = None
+    latest_patch: str | None = None
+    latest_minor: str | None = None
+    latest_major: str | None = None
 
     # Publish ages (days) for each update:
-    patch_age: Optional[int] = None
-    minor_age: Optional[int] = None
-    major_age: Optional[int] = None
+    patch_age: int | None = None
+    minor_age: int | None = None
+    major_age: int | None = None
 
     # Days since the current version was published (None = unknown):
-    current_age: Optional[int] = None
+    current_age: int | None = None
 
     # Repository link (populated after fetch):
-    repo_url: Optional[str] = None
+    repo_url: str | None = None
 
     # Transient UI state:
-    fetch_status: str = "pending"   # 'pending' | 'loading' | 'done' | 'error'
+    fetch_status: str = "pending"  # 'pending' | 'loading' | 'done' | 'error'
     error_message: str = ""
     needs_install: bool = False
 
     # Version the user clicked (not yet written to disk):
-    pending_version: Optional[str] = None
+    pending_version: str | None = None
 
     @property
     def row_key(self) -> tuple:

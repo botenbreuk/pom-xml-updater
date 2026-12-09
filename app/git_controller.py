@@ -3,17 +3,20 @@ Controller for git status (branch + commits-behind), background fetch / pull,
 and the ``.sdkmanrc`` / ``.java-version`` JDK hint.  Exposed to QML as the
 ``Git`` property.
 """
+
 from __future__ import annotations
 
 import os
 import re
 import subprocess
-
-from PyQt6.QtCore import (
-    QObject, QThread, pyqtProperty, pyqtSignal, pyqtSlot,
-)
-
 from core.git_info import get_git_info, is_git_available
+from PyQt6.QtCore import (
+    QObject,
+    QThread,
+    pyqtProperty,
+    pyqtSignal,
+    pyqtSlot,
+)
 
 
 def _java_major(value: str) -> int | None:
@@ -32,15 +35,14 @@ class _GitFetchWorker(QObject):
 
     def run(self) -> None:
         try:
-            subprocess.run(["git", "-C", self._directory, "fetch"],
-                           capture_output=True, timeout=15)
+            subprocess.run(["git", "-C", self._directory, "fetch"], capture_output=True, timeout=15)
         except Exception:
             pass
         self.finished.emit()
 
 
 class _GitPullWorker(QObject):
-    finished = pyqtSignal(bool, str)   # success, error_message
+    finished = pyqtSignal(bool, str)  # success, error_message
 
     def __init__(self, directory: str) -> None:
         super().__init__()
@@ -48,8 +50,7 @@ class _GitPullWorker(QObject):
 
     def run(self) -> None:
         try:
-            r = subprocess.run(["git", "-C", self._directory, "pull"],
-                               capture_output=True, text=True, timeout=60)
+            r = subprocess.run(["git", "-C", self._directory, "pull"], capture_output=True, text=True, timeout=60)
             if r.returncode == 0:
                 self.finished.emit(True, "")
             else:
@@ -247,8 +248,7 @@ class GitController(QObject):
             if self._java_version:
                 running = _java_major(self._java_version)
                 wanted = _java_major(declared)
-                warn = (running is not None and wanted is not None
-                        and running != wanted)
+                warn = running is not None and wanted is not None and running != wanted
         if (text, warn) != (self._java_hint_text, self._java_hint_warn):
             self._java_hint_text = text
             self._java_hint_warn = warn

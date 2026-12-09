@@ -14,13 +14,13 @@ Resolution precedence (see ``detect``):
        project — walking up for multi-module builds
     3. nothing found                                       → the global default
 """
+
 from __future__ import annotations
 
 import os
 import sys
 from dataclasses import dataclass
-from enum import Enum
-from typing import Optional
+from enum import Enum, StrEnum
 
 WRAPPER_SCRIPTS = ("mvnw", "mvnw.cmd")
 
@@ -28,9 +28,10 @@ WRAPPER_SCRIPTS = ("mvnw", "mvnw.cmd")
 @dataclass(frozen=True)
 class _Spec:
     """Static metadata for one build tool."""
-    id: str          # stable key: "mvn" | "mvnw" | "mvnd"
-    display: str     # human label shown in the UI
-    binary: str      # executable name to spawn / resolve on PATH
+
+    id: str  # stable key: "mvn" | "mvnw" | "mvnd"
+    display: str  # human label shown in the UI
+    binary: str  # executable name to spawn / resolve on PATH
 
 
 class BuildTool(Enum):
@@ -40,9 +41,9 @@ class BuildTool(Enum):
     lists are deterministic.
     """
 
-    MAVEN   = _Spec("mvn",  "Maven",         "mvn")
+    MAVEN = _Spec("mvn", "Maven", "mvn")
     WRAPPER = _Spec("mvnw", "Maven Wrapper", "mvnw")
-    MVND    = _Spec("mvnd", "Maven Daemon",  "mvnd")
+    MVND = _Spec("mvnd", "Maven Daemon", "mvnd")
 
     # ── metadata passthrough ─────────────────────────────────────────────
 
@@ -63,7 +64,7 @@ class BuildTool(Enum):
     # ── lookup ───────────────────────────────────────────────────────────
 
     @classmethod
-    def from_id(cls, value: "str | BuildTool | None") -> Optional["BuildTool"]:
+    def from_id(cls, value: str | BuildTool | None) -> BuildTool | None:
         """Resolve a tool from its id (case-insensitive) or pass one through.
 
         Returns ``None`` for unknown / empty values so callers can fall back.
@@ -101,8 +102,9 @@ class BuildTool(Enum):
 DEFAULT_TOOL = BuildTool.MAVEN
 
 
-class DetectionSource(str, Enum):
+class DetectionSource(StrEnum):
     """Which rule in the precedence chain decided the result."""
+
     OVERRIDE = "override"
     WRAPPER_SCRIPT = "wrapper-script"
     DEFAULT = "default"
@@ -115,16 +117,17 @@ class Detection:
     ``wrapper_dir`` is set when a Maven Wrapper script was found, so callers
     can invoke the script from the directory that owns it.
     """
+
     tool: BuildTool
     source: DetectionSource
-    wrapper_dir: Optional[str] = None
+    wrapper_dir: str | None = None
 
 
 def detect(
     project_dir: str,
     *,
-    override: "str | BuildTool | None" = None,
-    default: "str | BuildTool" = DEFAULT_TOOL,
+    override: str | BuildTool | None = None,
+    default: str | BuildTool = DEFAULT_TOOL,
 ) -> Detection:
     """Resolve the build tool for *project_dir*.
 
@@ -151,20 +154,19 @@ def detect(
     return Detection(fallback, DetectionSource.DEFAULT)
 
 
-def find_wrapper_dir(start_dir: str) -> Optional[str]:
+def find_wrapper_dir(start_dir: str) -> str | None:
     """Walk up from *start_dir* to the nearest directory holding a mvnw script."""
     current = os.path.abspath(start_dir)
     while True:
-        if any(os.path.isfile(os.path.join(current, script))
-               for script in WRAPPER_SCRIPTS):
+        if any(os.path.isfile(os.path.join(current, script)) for script in WRAPPER_SCRIPTS):
             return current
         parent = os.path.dirname(current)
-        if parent == current:          # reached the filesystem root
+        if parent == current:  # reached the filesystem root
             return None
         current = parent
 
 
-def wrapper_script_path(project_dir: str) -> Optional[str]:
+def wrapper_script_path(project_dir: str) -> str | None:
     """Full path to the platform's mvnw script for *project_dir*, or None."""
     wrapper_dir = find_wrapper_dir(project_dir)
     if wrapper_dir is None:

@@ -3,40 +3,44 @@ Controller for the currently-open project: opening / closing a pom.xml,
 the recent-files list, the dependency table model, live Maven Central fetches,
 and single-row updates.  Exposed to QML as the ``Project`` context property.
 """
+
 from __future__ import annotations
 
 import os
-
-from PyQt6.QtCore import (
-    QObject, QThread, QUrl, pyqtProperty, pyqtSignal, pyqtSlot,
-)
-
-from core.version_cache import VersionCache
-from core.pom_xml import load as load_pom, save as save_pom
+from .dependency_model import DependencyFilterProxy, DependencyModel, row_id
+from .recent_files_model import RecentFilesModel
 from core.m2_repo import artifact_in_local_repo, artifact_pom_name
+from core.pom_xml import load as load_pom
+from core.pom_xml import save as save_pom
+from core.version_cache import VersionCache
 from models.dependency import DependencyInfo
 from models.settings import AppSettings
+from PyQt6.QtCore import (
+    QObject,
+    QThread,
+    QUrl,
+    pyqtProperty,
+    pyqtSignal,
+    pyqtSlot,
+)
 from workers.fetch_worker import FetchWorker
-from .dependency_model import DependencyModel, DependencyFilterProxy, row_id
-from .recent_files_model import RecentFilesModel
 
 
 class ProjectController(QObject):
     hasFileChanged = pyqtSignal()
     projectChanged = pyqtSignal()
     recentsChanged = pyqtSignal()
-    openError = pyqtSignal(str, str)        # title, body
+    openError = pyqtSignal(str, str)  # title, body
     fetchingChanged = pyqtSignal()
     statusChanged = pyqtSignal()
     countChanged = pyqtSignal()
     selectionChanged = pyqtSignal()
     progressChanged = pyqtSignal()
     longestVersionsChanged = pyqtSignal()
-    infoMessage = pyqtSignal(str, str)              # title, body
-    confirmUpdateAll = pyqtSignal(int, str, str)    # count, mode label, mode key
+    infoMessage = pyqtSignal(str, str)  # title, body
+    confirmUpdateAll = pyqtSignal(int, str, str)  # count, mode label, mode key
 
-    def __init__(self, settings: AppSettings, cache: VersionCache | None = None,
-                 parent: QObject | None = None) -> None:
+    def __init__(self, settings: AppSettings, cache: VersionCache | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._settings = settings
         self._cache = cache if cache is not None else VersionCache()
@@ -59,7 +63,7 @@ class ProjectController(QObject):
         self._is_fetching = False
         self._fetch_completed = 0
         self._fetch_total = 0
-        self._stop_reason = ""   # why the last fetch stopped early (rate limited), or ""
+        self._stop_reason = ""  # why the last fetch stopped early (rate limited), or ""
         self._status = ""
         self._count_summary = ""
         self._selected_count = 0
@@ -155,14 +159,20 @@ class ProjectController(QObject):
 
     @pyqtProperty(QUrl, notify=projectChanged)
     def initialFileDir(self) -> QUrl:
-        base = (os.path.dirname(self._settings.last_opened_path)
-                if self._settings.last_opened_path else os.path.expanduser("~"))
+        base = (
+            os.path.dirname(self._settings.last_opened_path)
+            if self._settings.last_opened_path
+            else os.path.expanduser("~")
+        )
         return QUrl.fromLocalFile(base)
 
     @pyqtProperty(QUrl, notify=projectChanged)
     def initialFolderDir(self) -> QUrl:
-        base = (os.path.dirname(os.path.dirname(self._settings.last_opened_path))
-                if self._settings.last_opened_path else os.path.expanduser("~"))
+        base = (
+            os.path.dirname(os.path.dirname(self._settings.last_opened_path))
+            if self._settings.last_opened_path
+            else os.path.expanduser("~")
+        )
         return QUrl.fromLocalFile(base)
 
     # ── open / close ─────────────────────────────────────────────────────────────
@@ -199,8 +209,7 @@ class ProjectController(QObject):
         remembered = set(self._settings.pending_installs.get(path, []))
         still_pending: set[str] = set()
         for dep in self._deps:
-            if dep.name in remembered and not artifact_in_local_repo(
-                    dep.name, dep.current_version):
+            if dep.name in remembered and not artifact_in_local_repo(dep.name, dep.current_version):
                 dep.needs_install = True
                 still_pending.add(dep.name)
         self._pending_install_names = still_pending
@@ -229,8 +238,7 @@ class ProjectController(QObject):
         if os.path.isfile(candidate):
             self.openFile(candidate)
         else:
-            self.openError.emit("No pom.xml found",
-                                f"No pom.xml was found in:\n{folder}")
+            self.openError.emit("No pom.xml found", f"No pom.xml was found in:\n{folder}")
 
     @pyqtSlot()
     def closeFile(self) -> None:
@@ -273,8 +281,10 @@ class ProjectController(QObject):
         self._set_status(f"Fetching updates for {len(self._deps)} dependencies…")
 
         self._worker = FetchWorker(
-            self._deps, self._settings.min_age_days,
-            cache=self._cache, cache_ttl_hours=self._settings.cache_ttl_hours,
+            self._deps,
+            self._settings.min_age_days,
+            cache=self._cache,
+            cache_ttl_hours=self._settings.cache_ttl_hours,
             bypass_cache=bypass_cache,
         )
         self._thread = QThread()
@@ -356,8 +366,7 @@ class ProjectController(QObject):
 
         if self._stop_reason:
             checked = sum(1 for d in self._deps if d.fetch_status == "done")
-            self._set_status(f"Stopped after {checked} of {len(self._deps)} dependencies: "
-                             f"{self._stop_reason}")
+            self._set_status(f"Stopped after {checked} of {len(self._deps)} dependencies: {self._stop_reason}")
             return
 
         has_updates = any(d.has_any_update for d in self._deps)
@@ -384,8 +393,8 @@ class ProjectController(QObject):
                         t = self._thread
                         self._zombie_threads.append(t)
                         t.finished.connect(
-                            lambda: self._zombie_threads.remove(t)
-                            if t in self._zombie_threads else None)
+                            lambda: self._zombie_threads.remove(t) if t in self._zombie_threads else None
+                        )
             except RuntimeError:
                 pass
         self._worker = None
@@ -459,8 +468,8 @@ class ProjectController(QObject):
         updates = [(d, t) for d in self._model.selected_deps() if (t := self._best(d, mode))]
         if not updates:
             self.infoMessage.emit(
-                "Nothing to update",
-                "The selected dependencies have no available updates for the chosen mode.")
+                "Nothing to update", "The selected dependencies have no available updates for the chosen mode."
+            )
             return
         self._write_updates(updates)
 
@@ -469,11 +478,10 @@ class ProjectController(QObject):
         updates = [(d, t) for d in self._deps if (t := self._best(d, mode))]
         if not updates:
             self.infoMessage.emit(
-                "Nothing to update",
-                "No dependencies have available updates matching the selected mode.")
+                "Nothing to update", "No dependencies have available updates matching the selected mode."
+            )
             return
-        label = {"patch": "Patch only",
-                 "patch_minor": "Patch & Minor only"}.get(mode, "All (including Major)")
+        label = {"patch": "Patch only", "patch_minor": "Patch & Minor only"}.get(mode, "All (including Major)")
         self.confirmUpdateAll.emit(len(updates), label, mode)
 
     @pyqtSlot(str)
@@ -490,14 +498,15 @@ class ProjectController(QObject):
         except Exception as exc:  # noqa: BLE001
             self.openError.emit("Error", f"Failed to write pom.xml:\n{exc}")
             return
-        for dep, new_version in updates:
+        for dep, _ in updates:
             self._cache.invalidate(dep.name, dep.current_version)
             self._pending_install_names.add(dep.name)
         self._save_pending()
         self.infoMessage.emit(
             "Updated",
             f"{len(updates)} dependenc{'y' if len(updates) == 1 else 'ies'} updated in pom.xml.\n\n"
-            f"Run '{self._install_hint()}' to apply the changes.")
+            f"Run '{self._install_hint()}' to apply the changes.",
+        )
         self.openFile(self._file_path)
 
     @pyqtSlot()
@@ -556,9 +565,7 @@ class ProjectController(QObject):
 
     @pyqtSlot(str)
     def removeRecent(self, path: str) -> None:
-        self._settings.recent_files = [
-            r for r in self._settings.recent_files if r.get("path") != path
-        ]
+        self._settings.recent_files = [r for r in self._settings.recent_files if r.get("path") != path]
         self._settings.save()
         self._refresh_recents()
 
@@ -614,8 +621,7 @@ class ProjectController(QObject):
         total = len(self._deps)
         done = sum(1 for d in self._deps if d.fetch_status == "done")
         have = sum(1 for d in self._deps if d.has_any_update)
-        summary = (f"{total} dependencies  ·  {done} checked  ·  {have} with updates"
-                   if total else "")
+        summary = f"{total} dependencies  ·  {done} checked  ·  {have} with updates" if total else ""
         if summary != self._count_summary:
             self._count_summary = summary
             self.countChanged.emit()
@@ -629,15 +635,13 @@ class ProjectController(QObject):
             dep = self._model.dep_at(src)
             if dep is None:
                 continue
-            can = (not self._is_fetching
-                   and (dep.has_any_update or dep.needs_install or dep.fetch_status != "done"))
+            can = not self._is_fetching and (dep.has_any_update or dep.needs_install or dep.fetch_status != "done")
             if can:
                 selectable += 1
                 if row_id(dep) in selected_ids:
                     selected += 1
         header = selectable > 0 and selected == selectable
-        if (selectable, selected, header) != (
-                self._selectable_count, self._selected_count, self._header_checked):
+        if (selectable, selected, header) != (self._selectable_count, self._selected_count, self._header_checked):
             self._selectable_count = selectable
             self._selected_count = selected
             self._header_checked = header
@@ -647,8 +651,9 @@ class ProjectController(QObject):
         longest = self._model.longest_versions()
         # While the open project's versions are being (re)fetched they only grow, so a
         # refresh doesn't shrink the columns to "Loading…" and widen them again.
-        if (self._longest_versions_path == self._file_path
-                and any(d.fetch_status in ("loading", "pending") for d in self._deps)):
+        if self._longest_versions_path == self._file_path and any(
+            d.fetch_status in ("loading", "pending") for d in self._deps
+        ):
             longest = {k: max(v, self._longest_versions[k], key=len) for k, v in longest.items()}
         self._longest_versions_path = self._file_path
         if longest != self._longest_versions:

@@ -6,6 +6,7 @@ bin dirs, so ``java`` / ``mvn`` can't be found via their bare command names.
 This module resolves the most common install locations at runtime and makes
 sure JAVA_HOME is set when the platform can tell us.
 """
+
 from __future__ import annotations
 
 import os
@@ -31,8 +32,7 @@ def _default_java_home() -> str | None:
     if sys.platform != "darwin":
         return None
     try:
-        r = subprocess.run(["/usr/libexec/java_home"],
-                           capture_output=True, text=True, timeout=5)
+        r = subprocess.run(["/usr/libexec/java_home"], capture_output=True, text=True, timeout=5)
         home = r.stdout.strip()
         return home if r.returncode == 0 and os.path.isdir(home) else None
     except Exception:
@@ -45,14 +45,14 @@ def java_path_env() -> dict:
     home = os.path.expanduser("~")
 
     extras: list[str] = [
-        "/usr/local/bin",                                    # Homebrew Intel / classic
-        "/opt/homebrew/bin",                                 # Homebrew Apple Silicon
+        "/usr/local/bin",  # Homebrew Intel / classic
+        "/opt/homebrew/bin",  # Homebrew Apple Silicon
         "/opt/homebrew/sbin",
-        "/opt/local/bin",                                    # MacPorts
-        f"{home}/.jenv/shims",                               # jenv
-        f"{home}/.asdf/shims",                               # asdf
-        f"{home}/.local/share/mise/shims",                   # mise
-        *_sdkman_bin_dirs(),                                 # SDKMAN java / maven / mvnd
+        "/opt/local/bin",  # MacPorts
+        f"{home}/.jenv/shims",  # jenv
+        f"{home}/.asdf/shims",  # asdf
+        f"{home}/.local/share/mise/shims",  # mise
+        *_sdkman_bin_dirs(),  # SDKMAN java / maven / mvnd
     ]
 
     java_home = env.get("JAVA_HOME") or _default_java_home()

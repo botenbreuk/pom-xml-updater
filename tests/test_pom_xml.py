@@ -7,14 +7,14 @@ Pure stdlib (unittest); run from the repo root with:
     python -m unittest tests.test_pom_xml
     python -m unittest discover -s tests -t .
 """
+
 from __future__ import annotations
 
 import os
 import tempfile
 import unittest
-from xml.parsers.expat import ExpatError
-
 from core.pom_xml import load, save
+from xml.parsers.expat import ExpatError
 
 POM = """<?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0">
@@ -154,13 +154,13 @@ class PomFileMixin(unittest.TestCase):
             return fh.read()
 
     def dep(self, deps, name, group=None):
-        found = [d for d in deps
-                 if d.name == name and (group is None or d.group == group)]
+        found = [d for d in deps if d.name == name and (group is None or d.group == group)]
         self.assertTrue(found, f"{name} not parsed")
         return found[0]
 
 
 # ── parsing ────────────────────────────────────────────────────────────────
+
 
 class TestLoad(PomFileMixin):
     def setUp(self) -> None:
@@ -172,12 +172,10 @@ class TestLoad(PomFileMixin):
         by_group: dict[str, list] = {}
         for d in self.deps:
             by_group.setdefault(d.group, []).append(d.name)
-        self.assertEqual(sorted(by_group), ["dependencies", "dependencyManagement",
-                                            "parent", "plugins"])
+        self.assertEqual(sorted(by_group), ["dependencies", "dependencyManagement", "parent", "plugins"])
         self.assertIn("com.google.guava:guava", by_group["dependencies"])
         self.assertIn("org.junit:junit-bom", by_group["dependencyManagement"])
-        self.assertEqual(by_group["parent"],
-                         ["org.springframework.boot:spring-boot-starter-parent"])
+        self.assertEqual(by_group["parent"], ["org.springframework.boot:spring-boot-starter-parent"])
 
     def test_property_version_is_resolved(self) -> None:
         guava = self.dep(self.deps, "com.google.guava:guava")
@@ -229,8 +227,7 @@ class TestLoad(PomFileMixin):
     def test_property_indirection_resolves_to_final_property(self) -> None:
         # ${alias.version} → ${guava.version} → 32.1.2-jre; an update through
         # the alias must land on guava.version, whose value is the literal.
-        self.write(POM.replace("<version>3.13.0</version>",
-                               "<version>${alias.version}</version>"))
+        self.write(POM.replace("<version>3.13.0</version>", "<version>${alias.version}</version>"))
         deps = load(self.path)
         lang3 = self.dep(deps, "org.apache.commons:commons-lang3")
         self.assertEqual(lang3.current_version, "32.1.2-jre")
@@ -341,9 +338,14 @@ class TestLoadEdgeCases(PomFileMixin):
             ("plugins", "org.r:report-plugin"),
             ("parent", "org.p:parent"),
         ]
-        for prop in ("dependency-check-maven.version", "dependencyManagement.note",
-                     "plugin.version", "build.timestamp", "reporting.note",
-                     "profiles.active"):
+        for prop in (
+            "dependency-check-maven.version",
+            "dependencyManagement.note",
+            "plugin.version",
+            "build.timestamp",
+            "reporting.note",
+            "profiles.active",
+        ):
             with self.subTest(prop=prop):
                 self.write(pom.replace("PROP", prop))
                 self.assertEqual([(d.group, d.name) for d in load(self.path)], expected)
@@ -365,10 +367,13 @@ class TestLoadEdgeCases(PomFileMixin):
                 <version>3.2.5</version>
             </plugin></plugins></build>
         </project>""")
-        self.assertEqual([(d.name, d.current_version) for d in load(self.path)], [
-            ("org.slf4j:slf4j-api", "2.0.9"),
-            ("org.apache.maven.plugins:maven-surefire-plugin", "3.2.5"),
-        ])
+        self.assertEqual(
+            [(d.name, d.current_version) for d in load(self.path)],
+            [
+                ("org.slf4j:slf4j-api", "2.0.9"),
+                ("org.apache.maven.plugins:maven-surefire-plugin", "3.2.5"),
+            ],
+        )
 
     def test_plugins_nested_in_a_plugin_configuration_are_skipped(self) -> None:
         # maven-site-plugin's <reportPlugins> holds <plugin> elements of its
@@ -391,8 +396,9 @@ class TestLoadEdgeCases(PomFileMixin):
                 <version>1.12.0</version>
             </dependency></dependencies>
         </plugin></plugins></build></project>""")
-        self.assertEqual([(d.group, d.name) for d in load(self.path)],
-                         [("plugins", "org.apache.maven.plugins:maven-site-plugin")])
+        self.assertEqual(
+            [(d.group, d.name) for d in load(self.path)], [("plugins", "org.apache.maven.plugins:maven-site-plugin")]
+        )
 
     def test_developer_properties_are_not_the_project_properties(self) -> None:
         # A <developer> can have <properties> too, and <developers> comes
@@ -448,8 +454,10 @@ class TestLoadEdgeCases(PomFileMixin):
                 self.assertEqual(load(self.path), [])
 
     def test_malformed_or_non_pom_file_raises(self) -> None:
-        for text, error in (("<project><dependencies></project>", ExpatError),
-                            ("<settings><dependencies/></settings>", ValueError)):
+        for text, error in (
+            ("<project><dependencies></project>", ExpatError),
+            ("<settings><dependencies/></settings>", ValueError),
+        ):
             with self.subTest(text=text):
                 self.write(text)
                 with self.assertRaises(error):
@@ -457,6 +465,7 @@ class TestLoadEdgeCases(PomFileMixin):
 
 
 # ── saving ─────────────────────────────────────────────────────────────────
+
 
 class TestSave(PomFileMixin):
     def setUp(self) -> None:
@@ -536,31 +545,37 @@ class TestSaveKeepsBytes(PomFileMixin):
         return self.read_bytes()
 
     def test_crlf_line_endings(self) -> None:
-        original = (b"<project>\r\n"
-                    b"    <dependencies><dependency>\r\n"
-                    b"        <groupId>g</groupId><artifactId>a</artifactId>\r\n"
-                    b"        <version>1.0</version>\r\n"
-                    b"    </dependency></dependencies>\r\n"
-                    b"</project>\r\n")
+        original = (
+            b"<project>\r\n"
+            b"    <dependencies><dependency>\r\n"
+            b"        <groupId>g</groupId><artifactId>a</artifactId>\r\n"
+            b"        <version>1.0</version>\r\n"
+            b"    </dependency></dependencies>\r\n"
+            b"</project>\r\n"
+        )
         self.assertEqual(self.update(original), original.replace(b"1.0", b"2.0"))
 
     def test_encodings(self) -> None:
-        pom = ('<?xml version="1.0" encoding="{}"?>\n'
-               "<project><name>Café</name><dependencies><dependency>"
-               "<groupId>g</groupId><artifactId>a</artifactId><version>1.0</version>"
-               "</dependency></dependencies></project>\n")
+        pom = (
+            '<?xml version="1.0" encoding="{}"?>\n'
+            "<project><name>Café</name><dependencies><dependency>"
+            "<groupId>g</groupId><artifactId>a</artifactId><version>1.0</version>"
+            "</dependency></dependencies></project>\n"
+        )
         for name, original in (
-                ("ISO-8859-1", pom.format("ISO-8859-1").encode("latin-1")),
-                ("UTF-8 with BOM", pom.format("UTF-8").encode("utf-8-sig"))):
+            ("ISO-8859-1", pom.format("ISO-8859-1").encode("latin-1")),
+            ("UTF-8 with BOM", pom.format("UTF-8").encode("utf-8-sig")),
+        ):
             with self.subTest(name):
-                self.assertEqual(self.update(original),
-                                 original.replace(b">1.0<", b">2.0<"))
+                self.assertEqual(self.update(original), original.replace(b">1.0<", b">2.0<"))
 
     def test_comment_beside_the_version(self) -> None:
-        original = (b"<project><dependencies><dependency>"
-                    b"<groupId>g</groupId><artifactId>a</artifactId>"
-                    b"<version>1.0<!-- pinned: see #12 --></version>"
-                    b"</dependency></dependencies></project>\n")
+        original = (
+            b"<project><dependencies><dependency>"
+            b"<groupId>g</groupId><artifactId>a</artifactId>"
+            b"<version>1.0<!-- pinned: see #12 --></version>"
+            b"</dependency></dependencies></project>\n"
+        )
         self.assertEqual(self.update(original), original.replace(b"1.0", b"2.0"))
 
 

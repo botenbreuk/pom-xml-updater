@@ -6,29 +6,29 @@ The heavy lifting (detection + persistence) lives in ``core.build_tool`` and
 ``AppSettings``; this class just holds the current selection, tells QML when
 to open the picker, and applies the user's choice.
 """
+
 from __future__ import annotations
 
 import os
 import shutil
 import sys
-
-from PyQt6.QtCore import QObject, pyqtProperty, pyqtSignal, pyqtSlot
-
-from core.build_tool import BuildTool as Tool, find_wrapper_dir
+from core.build_tool import BuildTool as Tool
+from core.build_tool import find_wrapper_dir
 from core.java_env import java_path_env
 from models.settings import AppSettings
+from PyQt6.QtCore import QObject, pyqtProperty, pyqtSignal, pyqtSlot
 
 
 class BuildToolController(QObject):
     activeChanged = pyqtSignal()
-    overridesChanged = pyqtSignal()       # a per-folder pin was added/changed
-    showPicker = pyqtSignal(str)          # currentId — ask QML to open the dialog
+    overridesChanged = pyqtSignal()  # a per-folder pin was added/changed
+    showPicker = pyqtSignal(str)  # currentId — ask QML to open the dialog
 
     def __init__(self, settings: AppSettings, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._settings = settings
         self._project_dir = ""
-        self._active = settings.active_build_tool("")   # global default at startup
+        self._active = settings.active_build_tool("")  # global default at startup
 
     # ── exposed state ─────────────────────────────────────────────────────────
 
@@ -50,8 +50,7 @@ class BuildToolController(QObject):
 
     @pyqtProperty(bool, notify=activeChanged)
     def hasOverride(self) -> bool:
-        return bool(self._project_dir) and \
-            self._settings.build_tool_override(self._project_dir) is not None
+        return bool(self._project_dir) and self._settings.build_tool_override(self._project_dir) is not None
 
     # ── project tracking ──────────────────────────────────────────────────────
 

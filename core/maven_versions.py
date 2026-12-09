@@ -7,10 +7,10 @@ numeric segments compare numerically, trailing qualifiers compare by a rank
 table (alpha < beta < milestone < rc/cr < SNAPSHOT < release < sp), and
 unknown qualifiers (Final, RELEASE, GA, jre, android, …) rank as releases.
 """
+
 from __future__ import annotations
 
 import re
-from typing import Optional
 
 # ── tokenising ───────────────────────────────────────────────────────────────
 
@@ -22,10 +22,17 @@ _QUALIFIER_RANK = {
     "dev": 0,
     "alpha": 1,
     "beta": 2,
-    "m": 3, "milestone": 3, "ea": 3, "preview": 3,
-    "rc": 4, "cr": 4,
+    "m": 3,
+    "milestone": 3,
+    "ea": 3,
+    "preview": 3,
+    "rc": 4,
+    "cr": 4,
     "snapshot": 5,
-    "": 6, "final": 6, "ga": 6, "release": 6,
+    "": 6,
+    "final": 6,
+    "ga": 6,
+    "release": 6,
     "sp": 7,
 }
 _RELEASE_KEY = (6, 0, "")
@@ -45,7 +52,7 @@ def _tokenize(version: str) -> tuple[list[int], list[str]]:
     return nums, quals
 
 
-def numeric_parts(version: str) -> Optional[tuple[int, int, int]]:
+def numeric_parts(version: str) -> tuple[int, int, int] | None:
     """The (major, minor, patch) numeric prefix, zero-padded; None if non-numeric."""
     nums, _ = _tokenize(version)
     if not nums:
@@ -111,7 +118,8 @@ def is_stable(version_str: str) -> bool:
 
 # ── bump categorisation ──────────────────────────────────────────────────────
 
-def categorize_bump(current: str, candidate: str) -> Optional[str]:
+
+def categorize_bump(current: str, candidate: str) -> str | None:
     """
     Compare two version strings.
     Returns 'patch', 'minor', 'major', or None (not an upgrade / parse error).
@@ -136,7 +144,7 @@ def categorize_bump(current: str, candidate: str) -> Optional[str]:
     return None
 
 
-def max_version(a: Optional[str], b: Optional[str]) -> Optional[str]:
+def max_version(a: str | None, b: str | None) -> str | None:
     """Return the higher of two version strings (either may be None)."""
     if a is None:
         return b
