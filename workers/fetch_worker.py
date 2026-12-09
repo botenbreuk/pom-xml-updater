@@ -9,13 +9,24 @@ Pass a ``VersionCache`` instance and a ``cache_ttl_hours`` value to enable
 caching.  Set ``bypass_cache=True`` (Refresh button) to force fresh fetches
 for all dependencies regardless of cached data.  Cache is flushed to disk
 after the last dependency is processed.
+
+Rate limiting
+-------------
+All requests of a run go through one ``HttpClient``, which paces them and
+waits out short 429 / 503 back-offs (``notice`` says so meanwhile).  When
+Maven Central keeps refusing, the worker sends no more requests: cached
+results are still served, every other dependency gets a "Not checked"
+error, and ``stopped`` carries the reason.
 """
 from __future__ import annotations
 
+import math
+
 from PyQt6.QtCore import QObject, pyqtSignal
 
+from core.http_client import Cancelled, HttpClient, RateLimitedError
+from core.maven_central import MavenFetchError, fetch_updates
 from core.version_cache import VersionCache
-from core.maven_central import fetch_package_data, resolve_updates, MavenFetchError
 from models.dependency import DependencyInfo
 
 
@@ -31,7 +42,12 @@ class FetchWorker(QObject):
     progress(completed, total)
         Emitted after each dependency (success, cache hit, or error).
     error(name, message)
-        Emitted when a fetch fails.
+        Emitted when a fetch fails, or is skipped after ``stopped``.
+    notice(message)
+        Emitted while waiting out a back-off that Maven Central asked for.
+    stopped(reason)
+        Emitted once when Maven Central keeps refusing requests; the rest of
+        the run only serves cached results.
     finished()
         Emitted when all dependencies are processed (or after cancel).
     """
@@ -39,6 +55,8 @@ class FetchWorker(QObject):
     package_ready = pyqtSignal(object, dict)
     progress = pyqtSignal(int, int)
     error = pyqtSignal(str, str)
+    notice = pyqtSignal(str)
+    stopped = pyqtSignal(str)
     finished = pyqtSignal()
 
     def __init__(
@@ -57,41 +75,90 @@ class FetchWorker(QObject):
         self._cache_ttl_hours = cache_ttl_hours
         self._bypass_cache = bypass_cache
         self._cancelled = False
+        self._stop_reason: str | None = None
 
     def cancel(self) -> None:
         self._cancelled = True
 
     def run(self) -> None:
         total = len(self._packages)
-        for i, dep in enumerate(self._packages):
-            if self._cancelled:
-                break
+        with HttpClient(should_stop=lambda: self._cancelled,
+                        on_wait=self._report_wait) as http:
+            for i, dep in enumerate(self._packages):
+                if self._cancelled:
+                    break
 
-            # ── cache hit ────────────────────────────────────────────────────
-            if not self._bypass_cache and self._cache:
-                cached = self._cache.get(dep.name, dep.current_version, self._cache_ttl_hours)
-                if cached is not None and "current_age" not in cached:
-                    cached = None  # stale entry — re-fetch to populate current_age
+                cached = self._cached(dep)
                 if cached is not None:
                     self.package_ready.emit(dep.row_key, cached)
-                    self.progress.emit(i + 1, total)
-                    continue
+                elif self._stop_reason is not None:
+                    self.error.emit(dep.name, f"Not checked: {self._stop_reason}")
+                else:
+                    try:
+                        self._fetch(dep, http)
+                    except Cancelled:
+                        break
 
-            # ── live fetch ───────────────────────────────────────────────────
-            try:
-                registry_data = fetch_package_data(dep.name, self._min_age_days)
-                updates = resolve_updates(dep.current_version, registry_data)
-                if self._cache:
-                    self._cache.set(dep.name, dep.current_version, updates)
-                self.package_ready.emit(dep.row_key, updates)
-            except MavenFetchError as exc:
-                self.error.emit(dep.name, str(exc))
-            except Exception as exc:  # noqa: BLE001
-                self.error.emit(dep.name, f"Unexpected error: {exc}")
-
-            self.progress.emit(i + 1, total)
+                self.progress.emit(i + 1, total)
 
         if self._cache:
             self._cache.flush()
 
         self.finished.emit()
+
+    def _cached(self, dep: DependencyInfo) -> dict | None:
+        if self._bypass_cache or not self._cache:
+            return None
+        return self._cache.get(dep.name, dep.current_version, self._cache_ttl_hours)
+
+    def _fetch(self, dep: DependencyInfo, http: HttpClient) -> None:
+        """Fetch one dependency live and report the outcome; Cancelled propagates."""
+        try:
+            updates = fetch_updates(dep.name, dep.current_version, self._min_age_days, http)
+        except Cancelled:
+            raise
+        except RateLimitedError as exc:
+            self._stop_reason = stop_message(exc)
+            self.stopped.emit(self._stop_reason)
+            self.error.emit(dep.name, f"Not checked: {self._stop_reason}")
+            return
+        except MavenFetchError as exc:
+            self.error.emit(dep.name, str(exc))
+            return
+        except Exception as exc:  # noqa: BLE001
+            self.error.emit(dep.name, f"Unexpected error: {exc}")
+            return
+
+        if self._cache:
+            self._cache.set(dep.name, dep.current_version, updates)
+        self.package_ready.emit(dep.row_key, updates)
+
+    def _report_wait(self, seconds: float, status_code: int) -> None:
+        self.notice.emit(wait_message(seconds, status_code))
+
+
+def wait_message(seconds: float, status_code: int) -> str:
+    """Status text while waiting out a back-off."""
+    what = ("Maven Central asked to slow down" if status_code == 429
+            else "Maven Central is temporarily unavailable")
+    return f"{what} (HTTP {status_code}) — retrying in {math.ceil(seconds)} s…"
+
+
+def stop_message(exc: RateLimitedError) -> str:
+    """Why the run stopped, and when to try again."""
+    if exc.status_code == 429:
+        what = "Maven Central is limiting requests from this computer"
+    else:
+        what = "Maven Central is temporarily unavailable"
+    return f"{what} (HTTP {exc.status_code}). Try again {_retry_hint(exc.retry_after)}."
+
+
+def _retry_hint(seconds: float | None) -> str:
+    if not seconds:
+        return "later"
+    minutes = math.ceil(seconds / 60)
+    if minutes <= 1:
+        return "in a minute"
+    if minutes < 90:
+        return f"in about {minutes} minutes"
+    return f"in about {round(minutes / 60)} hours"

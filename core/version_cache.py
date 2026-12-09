@@ -7,6 +7,12 @@ cache miss — the resolved patch/minor/major columns are relative to the
 current version baseline, so a stale entry for the old version would be wrong.
 
 The caller controls the TTL; passing ttl_hours=0 disables the cache.
+
+Entries carry a ``format`` number.  Entries written in another format are
+ignored, so a change in how results are computed takes effect right away
+rather than after the TTL.  Format 2 gets publish dates from repo1; format 1
+(no number) took them from the search index, whose missing dates let most
+versions through the age filter.
 """
 from __future__ import annotations
 
@@ -16,6 +22,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
+
+CACHE_FORMAT = 2
 
 
 def _cache_path() -> Path:
@@ -49,13 +57,13 @@ class VersionCache:
     def get(self, name: str, current_version: str, ttl_hours: int) -> Optional[dict]:
         """
         Return the cached update dict for *name* at *current_version* if it
-        was fetched within *ttl_hours*.  Returns ``None`` on a miss or when
-        *ttl_hours* is 0 (cache disabled).
+        was fetched within *ttl_hours* in the current format.  Returns
+        ``None`` on a miss or when *ttl_hours* is 0 (cache disabled).
         """
         if ttl_hours <= 0:
             return None
         entry = self._data.get(self._key(name, current_version))
-        if not entry:
+        if not entry or entry.get("format") != CACHE_FORMAT:
             return None
         try:
             fetched_at = datetime.fromisoformat(entry["fetched_at"])
@@ -71,6 +79,7 @@ class VersionCache:
     def set(self, name: str, current_version: str, versions: dict) -> None:
         """Store *versions* for *name*@*current_version* with the current UTC timestamp."""
         self._data[self._key(name, current_version)] = {
+            "format": CACHE_FORMAT,
             "fetched_at": datetime.now(timezone.utc).isoformat(),
             "versions": versions,
         }

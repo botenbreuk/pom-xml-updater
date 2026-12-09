@@ -94,6 +94,23 @@ references like `${project.version}` or `${revision}`.
 
 ---
 
+## Network use
+
+Version checks only talk to Maven Central's repository, `repo1.maven.org`.
+For each dependency the app reads the artifact's `maven-metadata.xml` (the
+version list) and the poms of the versions it is deciding about: a pom's
+`Last-Modified` time is the publish date that the age filter and the age
+columns use, and the newest pom supplies the source link. That is usually two
+to five small requests per dependency, and none for results still in the cache.
+
+Requests reuse one connection, name the app in their User-Agent, and start at
+least 0.2 s apart. When Maven Central answers 429 Too Many Requests (or 503),
+the app waits as long as it asks and tries again. If it keeps refusing, the
+check stops: cached results are still shown, the remaining rows say they
+weren't checked, and the status bar says when to try again.
+
+---
+
 ## Data storage
 
 The app stores two files on disk. Both are created automatically on first run.
@@ -210,7 +227,8 @@ pom-xml-updater/
 │   ├── build_tool_controller.py        # Active tool + picker dialog              → `BuildTool`
 │   └── git_controller.py               # Branch/behind, fetch/pull, JDK hint      → `Git`
 ├── core/
-│   ├── maven_central.py        # Maven Central search API + scm-link lookup
+│   ├── maven_central.py        # Maven Central client: versions, publish dates, scm link
+│   ├── http_client.py          # Paced HTTP session with 429 / Retry-After back-off
 │   ├── version_cache.py        # Disk-backed registry result cache
 │   ├── java_env.py             # Resolves PATH / JAVA_HOME for java + Maven
 │   ├── pom_xml.py              # Read / update pom.xml (formatting-preserving)
@@ -226,6 +244,10 @@ pom-xml-updater/
 ├── tests/                      # unittest suite (pure logic + controllers)
 │   ├── test_pom_xml.py                 # pom.xml parse / formatting-preserving save
 │   ├── test_maven_versions.py          # version compare / stability / bumps
+│   ├── test_maven_central.py           # offered versions, age filter, requests per check
+│   ├── test_http_client.py             # request pacing + 429 back-off
+│   ├── test_fetch_worker.py            # rate-limited fetch runs
+│   ├── test_version_cache.py           # old-format cache entries are ignored
 │   ├── test_build_tool.py              # detection + command builders
 │   ├── test_settings_build_tool.py     # settings persistence
 │   ├── test_exec_wiring.py             # resolve/version wiring + ~/.m2 checks
