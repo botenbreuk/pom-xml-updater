@@ -1,7 +1,8 @@
 """
 Tests for a fetch run that Maven Central rate-limits: the worker stops
 sending requests, still serves cached results, marks the rest as not
-checked and says why, and the status bar reports how far it got.
+checked and says why, and the status bar reports how far it got.  Also
+what the line above the progress bar says while a run is going.
 
 The fetch function and cache are fakes: nothing touches the network or the
 user's own cache and settings files.
@@ -16,6 +17,7 @@ from __future__ import annotations
 import unittest
 from app.project_controller import ProjectController
 from core.http_client import Cancelled, RateLimitedError
+from core.maven_central import STEP_DATES, STEP_SOURCE, STEP_VERSIONS
 from models.dependency import DependencyInfo
 from models.settings import AppSettings
 from PyQt6.QtCore import QCoreApplication
@@ -75,7 +77,7 @@ class TestRateLimitedRun(unittest.TestCase):
     def test_stops_asking_but_still_serves_the_cache(self) -> None:
         asked: list[str] = []
 
-        def fetch(name, current_version, min_age_days, http):
+        def fetch(name, current_version, min_age_days, http, on_step=None):
             asked.append(name)
             if name == "org.example:b":
                 raise RateLimitedError(429, 300)
@@ -102,7 +104,7 @@ class TestRateLimitedRun(unittest.TestCase):
         self.assertTrue(cache.flushed)
 
     def test_cancelling_during_a_back_off_ends_the_run(self) -> None:
-        def fetch(name, current_version, min_age_days, http):
+        def fetch(name, current_version, min_age_days, http, on_step=None):
             if name == "org.example:b":
                 raise Cancelled()
             return _UPDATES
@@ -110,6 +112,37 @@ class TestRateLimitedRun(unittest.TestCase):
         events, progress = self.run_worker([_dep("a"), _dep("b"), _dep("c")], fetch)
         self.assertEqual(events, [("ready", "org.example:a"), ("finished",)])
         self.assertEqual(progress, [(1, 3)])
+
+
+class TestActivity(unittest.TestCase):
+    def test_says_which_dependency_it_checks_and_what_it_reads(self) -> None:
+        def fetch(name, current_version, min_age_days, http, on_step=None):
+            for step in (STEP_VERSIONS, STEP_SOURCE, STEP_DATES):
+                on_step(step)
+            return _UPDATES
+
+        named, cached, plain = _dep("named"), _dep("cached"), _dep("plain")
+        named.pom_name = "Example Library"
+        worker = FetchWorker([named, cached, plain], 2, cache=_Cache({"org.example:cached": _UPDATES}))
+        said: list[str] = []
+        worker.activity.connect(said.append)
+        with mock.patch.object(fetch_worker, "fetch_updates", fetch):
+            worker.run()
+
+        # Named like the table names it, else by artifactId; nothing for the cached one.
+        self.assertEqual(
+            said,
+            [
+                "Checking Example Library…",
+                "Checking Example Library (version list)…",
+                "Checking Example Library (source link)…",
+                "Checking Example Library (release dates)…",
+                "Checking plain…",
+                "Checking plain (version list)…",
+                "Checking plain (source link)…",
+                "Checking plain (release dates)…",
+            ],
+        )
 
 
 class TestMessages(unittest.TestCase):
@@ -136,6 +169,30 @@ class TestStoppedRunStatus(unittest.TestCase):
         project._on_fetch_stopped(reason)
         project._on_fetch_finished()
         self.assertEqual(project.statusMessage, f"Stopped after 1 of 2 dependencies: {reason}")
+
+
+class TestActivityLine(unittest.TestCase):
+    def test_a_back_off_shows_until_the_check_moves_on(self) -> None:
+        project = ProjectController(AppSettings(), _Cache())
+        project._deps = [_dep("a"), _dep("b")]
+        project._on_fetch_activity("Checking a (release dates)…")
+        self.assertEqual((project.fetchActivity, project.fetchWaiting), ("Checking a (release dates)…", False))
+
+        wait = wait_message(10, 429)
+        project._on_fetch_notice(wait)
+        self.assertEqual((project.fetchActivity, project.fetchWaiting), (wait, True))
+        self.assertEqual(project.statusMessage, wait)
+
+        project._on_progress(1, 2)  # the retry went through
+        self.assertEqual((project.fetchActivity, project.fetchWaiting), ("Checking a (release dates)…", False))
+        self.assertEqual((project.fetchCompleted, project.fetchTotal), (1, 2))
+
+        project._on_fetch_notice(wait)
+        project._on_fetch_activity("Checking b…")  # the next request is under way
+        self.assertEqual((project.fetchActivity, project.fetchWaiting), ("Checking b…", False))
+
+        project._on_fetch_finished()
+        self.assertEqual((project.fetchActivity, project.fetchWaiting), ("", False))
 
 
 if __name__ == "__main__":

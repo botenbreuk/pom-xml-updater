@@ -102,10 +102,14 @@ version list) and the poms of the versions it is deciding about: a pom's
 `Last-Modified` time is the publish date that the age filter and the age
 columns use, and the newest pom supplies the source link. That is usually two
 to five small requests per dependency, and none for results still in the cache.
+While a check runs, the line above the progress bar names the dependency being
+looked up and what it is reading (its version list, source link or release
+dates), next to a count of how many are done.
 
 Requests reuse one connection, name the app in their User-Agent, and start at
 least 0.2 s apart. When Maven Central answers 429 Too Many Requests (or 503),
-the app waits as long as it asks and tries again. If it keeps refusing, the
+the app waits as long as it asks and tries again; meanwhile the progress bar
+turns amber and says when it will retry. If it keeps refusing, the
 check stops: cached results are still shown, the remaining rows say they
 weren't checked, and the status bar says when to try again.
 

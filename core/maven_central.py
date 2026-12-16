@@ -12,6 +12,9 @@ Everything comes from the repository itself, ``repo1.maven.org``:
 * the source-repository link, from the ``<scm>`` section of the newest
   stable version's pom (best effort; that request also yields its date).
 
+``fetch_updates`` reports which of these it is about to request
+(``on_step``), so the UI can say what a check is waiting on.
+
 Publish dates used to come from the search API on ``search.maven.org``, but
 its index stopped picking up new releases, so most versions had no date and
 passed the age filter unchecked.  All requests go through ``HttpClient``,
@@ -30,12 +33,18 @@ from .maven_versions import (
     max_version,
     numeric_parts,
 )
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from functools import cmp_to_key
 from typing import Protocol
 
 REPO_URL = "https://repo1.maven.org/maven2"
 MAX_CANDIDATES = 10  # versions per bump kind to date-check before giving up
+
+# What fetch_updates passes to on_step just before each request:
+STEP_VERSIONS = "versions"  # the version list, maven-metadata.xml
+STEP_SOURCE = "source"  # the newest stable pom, for the source link
+STEP_DATES = "dates"  # a pom's Last-Modified time, i.e. a publish date
 
 # Publish times closer together than this say nothing about which version
 # came first: Central's 2005 migration stamped every version it moved with
@@ -65,6 +74,7 @@ def fetch_updates(
     current_version: str,
     min_age_days: int,
     http: HttpClient | None = None,
+    on_step: Callable[[str], None] | None = None,
 ) -> dict:
     """
     Look up ``groupId:artifactId`` *name* on Maven Central and return the
@@ -84,7 +94,8 @@ def fetch_updates(
     days ago (0 = no filter).  Raises MavenFetchError when the artifact
     can't be looked up; the HTTP client's RateLimitedError and Cancelled
     pass through.  Pass the fetch run's *http* client to share its
-    connection and pacing.
+    connection and pacing.  *on_step(step)* is called just before each
+    request with what it is for: one of the ``STEP_*`` constants.
     """
     group_id, _, artifact_id = name.partition(":")
     if not group_id or not artifact_id:
@@ -92,7 +103,7 @@ def fetch_updates(
 
     client = http if http is not None else HttpClient()
     try:
-        artifact = _Artifact(client, group_id, artifact_id)
+        artifact = _Artifact(client, group_id, artifact_id, on_step)
         versions = artifact.versions()
         if not versions:
             raise MavenFetchError(f"Artifact '{name}' was not found on Maven Central.")
@@ -209,16 +220,24 @@ _METADATA_VERSION_RE = re.compile(r"<version>([^<]+)</version>")
 class _Artifact:
     """One ``groupId:artifactId`` on repo1; publish dates are fetched on demand and remembered."""
 
-    def __init__(self, http: HttpClient, group_id: str, artifact_id: str) -> None:
+    def __init__(
+        self,
+        http: HttpClient,
+        group_id: str,
+        artifact_id: str,
+        on_step: Callable[[str], None] | None = None,
+    ) -> None:
         self._http = http
         self._name = f"{group_id}:{artifact_id}"
         self._artifact_id = artifact_id
         self._base = f"{REPO_URL}/{group_id.replace('.', '/')}/{artifact_id}"
+        self._on_step = on_step
         self._dates: dict[str, datetime | None] = {}
         self._missing: set[str] = set()
 
     def versions(self) -> list[str]:
         """The complete, current version list from maven-metadata.xml ([] when there is none)."""
+        self._step(STEP_VERSIONS)
         resp = self._send("GET", f"{self._base}/maven-metadata.xml")
         if resp.status_code == 404:
             return []
@@ -229,6 +248,7 @@ class _Artifact:
     def published(self, version: str) -> datetime | None:
         """The Last-Modified time of *version*'s pom, i.e. when it was published."""
         if version not in self._dates:
+            self._step(STEP_DATES)
             resp = self._send("HEAD", self._pom_url(version))
             if not resp.ok and resp.status_code != 404:
                 raise self._http_error(resp, version)
@@ -241,6 +261,7 @@ class _Artifact:
 
     def repo_url(self, version: str) -> str | None:
         """The source-repository link from *version*'s pom (best effort); remembers its date too."""
+        self._step(STEP_SOURCE)
         try:
             resp = self._http.request("GET", self._pom_url(version))
         except requests.RequestException:
@@ -258,6 +279,10 @@ class _Artifact:
 
     def _pom_url(self, version: str) -> str:
         return f"{self._base}/{version}/{self._artifact_id}-{version}.pom"
+
+    def _step(self, step: str) -> None:
+        if self._on_step is not None:
+            self._on_step(step)
 
     def _send(self, method: str, url: str) -> requests.Response:
         try:

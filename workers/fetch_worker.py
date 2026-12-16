@@ -17,13 +17,20 @@ waits out short 429 / 503 back-offs (``notice`` says so meanwhile).  When
 Maven Central keeps refusing, the worker sends no more requests: cached
 results are still served, every other dependency gets a "Not checked"
 error, and ``stopped`` carries the reason.
+
+Activity
+--------
+Before each live lookup, and before each of its requests, ``activity``
+says which dependency is being checked and what is being read, so the UI
+can show more than a bare progress bar.  Cached results are instant and
+emit no activity.
 """
 
 from __future__ import annotations
 
 import math
 from core.http_client import Cancelled, HttpClient, RateLimitedError
-from core.maven_central import MavenFetchError, fetch_updates
+from core.maven_central import STEP_DATES, STEP_SOURCE, STEP_VERSIONS, MavenFetchError, fetch_updates
 from core.version_cache import VersionCache
 from models.dependency import DependencyInfo
 from PyQt6.QtCore import QObject, pyqtSignal
@@ -42,6 +49,10 @@ class FetchWorker(QObject):
         Emitted after each dependency (success, cache hit, or error).
     error(name, message)
         Emitted when a fetch fails, or is skipped after ``stopped``.
+    activity(message)
+        Emitted before a dependency is looked up on Maven Central, and
+        before each request of that lookup, e.g. "Checking guava (release
+        dates)…".
     notice(message)
         Emitted while waiting out a back-off that Maven Central asked for.
     stopped(reason)
@@ -54,6 +65,7 @@ class FetchWorker(QObject):
     package_ready = pyqtSignal(object, dict)
     progress = pyqtSignal(int, int)
     error = pyqtSignal(str, str)
+    activity = pyqtSignal(str)
     notice = pyqtSignal(str)
     stopped = pyqtSignal(str)
     finished = pyqtSignal()
@@ -111,8 +123,15 @@ class FetchWorker(QObject):
 
     def _fetch(self, dep: DependencyInfo, http: HttpClient) -> None:
         """Fetch one dependency live and report the outcome; Cancelled propagates."""
+        self.activity.emit(activity_message(dep))
         try:
-            updates = fetch_updates(dep.name, dep.current_version, self._min_age_days, http)
+            updates = fetch_updates(
+                dep.name,
+                dep.current_version,
+                self._min_age_days,
+                http,
+                on_step=lambda step: self.activity.emit(activity_message(dep, step)),
+            )
         except Cancelled:
             raise
         except RateLimitedError as exc:
@@ -133,6 +152,25 @@ class FetchWorker(QObject):
 
     def _report_wait(self, seconds: float, status_code: int) -> None:
         self.notice.emit(wait_message(seconds, status_code))
+
+
+_STEP_LABELS = {
+    STEP_VERSIONS: "version list",
+    STEP_SOURCE: "source link",
+    STEP_DATES: "release dates",
+}
+
+
+def activity_message(dep: DependencyInfo, step: str | None = None) -> str:
+    """
+    Status text for the dependency being looked up, and the step it is at.
+    The dependency is named by its POM's <name> when known, as in the
+    table, else by its artifactId: the full groupId:artifactId would crowd
+    the short status line.
+    """
+    label = dep.pom_name or dep.name.partition(":")[2] or dep.name
+    detail = _STEP_LABELS.get(step) if step else None
+    return f"Checking {label} ({detail})…" if detail else f"Checking {label}…"
 
 
 def wait_message(seconds: float, status_code: int) -> str:

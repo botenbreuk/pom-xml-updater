@@ -19,6 +19,9 @@ from core.http_client import RateLimitedError
 from core.maven_central import (
     MAX_CANDIDATES,
     REPO_URL,
+    STEP_DATES,
+    STEP_SOURCE,
+    STEP_VERSIONS,
     MavenFetchError,
     fetch_updates,
     resolve_updates,
@@ -224,6 +227,29 @@ class TestFetchUpdates(unittest.TestCase):
         self.assertEqual(
             http.requests,
             [("GET", METADATA), ("GET", _pom_url("1.2.0")), ("HEAD", _pom_url("1.0.0")), ("HEAD", _pom_url("1.1.0"))],
+        )
+
+    def test_each_request_is_announced_as_a_step(self) -> None:
+        http = _Http(
+            {
+                ("GET", METADATA): _metadata("1.0.0", "1.1.0", "1.2.0"),
+                ("GET", _pom_url("1.2.0")): _pom(1),
+                ("HEAD", _pom_url("1.1.0")): _pom(10),
+                ("HEAD", _pom_url("1.0.0")): _pom(400),
+            }
+        )
+        steps: list[str] = []
+        http_request = http.request
+
+        def request(method: str, url: str, **kwargs) -> _Response:
+            steps.append("request")  # interleaved with the steps: each step comes right before its request
+            return http_request(method, url, **kwargs)
+
+        http.request = request
+        fetch_updates("org.example:lib", "1.0.0", 2, http, on_step=steps.append)
+        self.assertEqual(
+            steps,
+            [STEP_VERSIONS, "request", STEP_SOURCE, "request", STEP_DATES, "request", STEP_DATES, "request"],
         )
 
     def test_a_failed_date_lookup_is_an_error_not_a_pass(self) -> None:
