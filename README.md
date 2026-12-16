@@ -272,6 +272,7 @@ pom-xml-updater/
 │   ├── test_maven_central.py           # offered versions, age filter, requests per check
 │   ├── test_http_client.py             # request pacing + 429 back-off
 │   ├── test_fetch_worker.py            # rate-limited fetch runs
+│   ├── test_fetch_restart.py           # restart or close mid-check
 │   ├── test_version_cache.py           # old-format cache entries are ignored
 │   ├── test_build_tool.py              # detection + command builders
 │   ├── test_settings_build_tool.py     # settings persistence
