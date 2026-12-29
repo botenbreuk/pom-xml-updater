@@ -31,6 +31,7 @@ A desktop app for keeping your Maven dependencies up to date. It works with **Ma
 - **JDK hint** — the project's `.sdkmanrc` / `.java-version` is shown in the status bar with a warning when it doesn't match the running JDK
 - **Recent files** — start screen remembers the last opened projects with last-checked timestamps; scrollable when the list grows long
 - **Light & dark theme** — system default, light, or dark; persisted between sessions
+- **Update check** — Settings → About says when a newer release is out on GitHub and links to its downloads
 
 ---
 
@@ -55,7 +56,7 @@ Open **⚙ Settings** in the toolbar to configure:
 | **Version Cache**       | Cache TTL (default: 24 h; 0 = always fetch live) and _Clear Cache Now_                   |
 | **Display**             | Merge Patch and Minor columns into one                                                   |
 | **Build Tools**         | Default build tool, and per-folder overrides you can remove                             |
-| **About**               | App version                                                                              |
+| **About**               | App version, whether a newer release is out, and a link to the releases                  |
 
 ---
 
@@ -113,6 +114,11 @@ turns amber and says when it will retry. If it keeps refusing, the
 check stops: cached results are still shown, the remaining rows say they
 weren't checked, and the status bar says when to try again.
 
+Settings → About also asks GitHub's API (`api.github.com`) for the app's
+newest release: once a session, when you first open it, and on a later visit
+only if that check failed. Without a token GitHub allows 60 requests an hour
+per IP address; if the check fails, the page still links to the releases.
+
 ---
 
 ## Data storage
@@ -131,6 +137,7 @@ The app stores two files on disk. Both are created automatically on first run.
 - Python 3.11+
 - PyQt6 6.12.0 — the UI is built with **Qt Quick (QML)**; PyQt6 bundles the required Qt Quick / Controls modules
 - requests 2.34.2
+- packaging 26.3
 
 At runtime, a JDK and whichever build tool your projects use must be installed
 (`mvn` on PATH, a project `mvnw` script, or `mvnd`). The app also searches
@@ -254,6 +261,7 @@ pom-xml-updater/
 ├── core/
 │   ├── maven_central.py        # Maven Central client: versions, publish dates, scm link
 │   ├── http_client.py          # Paced HTTP session with 429 / Retry-After back-off
+│   ├── app_update.py           # Newest release on GitHub, for Settings → About
 │   ├── version_cache.py        # Disk-backed registry result cache
 │   ├── java_env.py             # Resolves PATH / JAVA_HOME for java + Maven
 │   ├── pom_xml.py              # Read / update pom.xml (formatting-preserving)
@@ -271,6 +279,7 @@ pom-xml-updater/
 │   ├── test_maven_versions.py          # version compare / stability / bumps
 │   ├── test_maven_central.py           # offered versions, age filter, requests per check
 │   ├── test_http_client.py             # request pacing + 429 back-off
+│   ├── test_app_update.py              # update check: GitHub's answer, once a session
 │   ├── test_fetch_worker.py            # rate-limited fetch runs
 │   ├── test_fetch_restart.py           # restart or close mid-check
 │   ├── test_version_cache.py           # old-format cache entries are ignored
