@@ -76,18 +76,22 @@ class TestInstallInvocation(ProjectDirMixin):
     def test_posix_uses_tool_binary_and_resolve(self) -> None:
         from app.install_controller import InstallController
 
-        for tool in (MAVEN, MVND):
-            with self.subTest(tool=tool.id):
-                program, args = InstallController._invocation(tool, os.environ.get("PATH", ""), self.dir)
-                self.assertEqual(args, ["dependency:resolve"])
-                # resolved to a full path or left as the bare binary name
-                self.assertTrue(program == tool.binary or os.path.basename(program) == tool.binary)
+        # The macOS / Linux command, also when the tests run on Windows (as in the release build).
+        with mock.patch("app.install_controller.sys.platform", "linux"):
+            for tool in (MAVEN, MVND):
+                with self.subTest(tool=tool.id):
+                    program, args = InstallController._invocation(tool, os.environ.get("PATH", ""), self.dir)
+                    self.assertEqual(args, ["dependency:resolve"])
+                    # resolved to a full path or left as the bare binary name
+                    self.assertTrue(program == tool.binary or os.path.basename(program) == tool.binary)
 
     def test_wrapper_uses_project_script(self) -> None:
         from app.install_controller import InstallController
 
         self.touch("mvnw")
-        program, args = InstallController._invocation(WRAPPER, "", self.dir)
+        # The macOS / Linux command, also when the tests run on Windows (as in the release build).
+        with mock.patch("app.install_controller.sys.platform", "linux"):
+            program, args = InstallController._invocation(WRAPPER, "", self.dir)
         self.assertEqual(program, os.path.join(os.path.abspath(self.dir), "mvnw"))
         self.assertEqual(args, ["dependency:resolve"])
 

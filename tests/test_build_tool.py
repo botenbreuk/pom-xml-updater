@@ -22,6 +22,7 @@ from core.build_tool import (
     wrapper_script_path,
 )
 from dataclasses import FrozenInstanceError
+from unittest import mock
 
 MAVEN = BuildTool.MAVEN
 WRAPPER = BuildTool.WRAPPER
@@ -87,9 +88,11 @@ class TestFromId(unittest.TestCase):
 
 class TestCommandBuilders(unittest.TestCase):
     def test_install(self) -> None:
-        self.assertEqual(MAVEN.install_cmd(), ["mvn", "dependency:resolve"])
-        self.assertEqual(WRAPPER.install_cmd(), ["mvnw", "dependency:resolve"])
-        self.assertEqual(MVND.install_cmd(), ["mvnd", "dependency:resolve"])
+        # The macOS / Linux commands, also when the tests run on Windows (as in the release build).
+        with mock.patch("core.build_tool.sys.platform", "linux"):
+            self.assertEqual(MAVEN.install_cmd(), ["mvn", "dependency:resolve"])
+            self.assertEqual(WRAPPER.install_cmd(), ["mvnw", "dependency:resolve"])
+            self.assertEqual(MVND.install_cmd(), ["mvnd", "dependency:resolve"])
 
     def test_clean_install_forces_updates(self) -> None:
         self.assertEqual(MAVEN.clean_install_cmd(), ["mvn", "-U", "dependency:resolve"])

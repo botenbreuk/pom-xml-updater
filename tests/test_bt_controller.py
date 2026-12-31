@@ -16,6 +16,7 @@ import unittest
 from app.build_tool_controller import BuildToolController
 from models.settings import AppSettings
 from PyQt6.QtCore import QCoreApplication
+from unittest import mock
 
 _app = QCoreApplication.instance() or QCoreApplication([])
 
@@ -55,7 +56,9 @@ class BuildToolControllerTest(unittest.TestCase):
         bt.setProject(self.proj)
         self.assertEqual(seen, [])
         self.assertEqual(bt.activeId, "mvnw")
-        self.assertEqual(bt.installCommand, "mvnw dependency:resolve")
+        # The macOS / Linux command, also when the tests run on Windows (as in the release build).
+        with mock.patch("core.build_tool.sys.platform", "linux"):
+            self.assertEqual(bt.installCommand, "mvnw dependency:resolve")
         self.assertEqual(bt.projectDir, self.proj)
 
     def test_plain_project_uses_default(self) -> None:
